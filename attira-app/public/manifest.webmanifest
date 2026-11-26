@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "ATTIRA",
+  "short_name": "ATTIRA",
+  "description": "Moda y probador virtual para ocasiones especiales",
+  "lang": "es-DO",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F0E6",
+  "theme_color": "#542735",
+  "icons": [
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

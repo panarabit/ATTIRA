@@ -1,0 +1,14 @@
+# Privacidad
+
+La demostración se debe usar con datos ficticios. Persiste medidas, looks, preferencias, pedidos y citas en el navegador. Dos perfiles muestran la separación de vistas y operaciones de la aplicación. La persona que controla el navegador puede inspeccionar su almacenamiento. El mecanismo de demo carece de aislamiento de producción.
+
+## Consentimiento y control
+
+- El avatar puede cambiar en pantalla sin guardar medidas.
+- El perfil requiere aceptar guardar antes de persistir. El usuario puede modificar o borrar medidas.
+- La copia de una cita o un ajuste requiere activar su opción de compartir. El personal con rol autorizado ve la copia correspondiente. Borrar medidas quita también las copias guardadas.
+- Exportar incluye los registros propios. Al borrar el perfil se retiran los datos de cliente y se desvinculan las operaciones conservadas para el historial. Restablecer la demo borra los cambios del navegador.
+- Los enlaces a looks contienen identificadores de productos, tallas y modalidad. Las medidas y nombres se quedan en el perfil local.
+- Analítica local registra recuentos agregados de navegación y confirmaciones.
+
+Antes de una operación comercial en República Dominicana, revisa la normativa con asesoría local, define la finalidad, acceso, retención, exportación y eliminación, y evalúa contratos y transferencias de proveedores. Adopta consentimiento específico, almacenamiento privado y enlaces temporales si se añade el procesamiento de fotos. Verifica las políticas RLS con usuarios y roles distintos. [Ley 172-13, DGII](https://dgii.gov.do/transparencia/marcoLegal/Documents/Leyes/172-13.pdf)

@@ -1,0 +1,28 @@
+# Flujos y manual de uso
+
+## Descubrimiento y probador
+
+1. Desde **Inicio**, elige **Boda**, fecha futura y **Alquiler**. Como presupuesto ilustrativo, usa RD$5,200.
+2. Abre **Vestido Amatista**, elige una talla y consulta disponibilidad y calidad.
+3. Pulsa **Ver en el probador**. Puedes cambiar estructura, tono, tallas y color de vista. Introduce estatura, pecho, cintura, cadera y hombros. La ficha muestra holguras por zona. Agrega una cartera y, si el presupuesto lo permite, un accesorio. Si eliges otra pieza para la misma capa, el probador sustituye la anterior.
+4. Guarda el look con una cuenta de cliente ficticia. En **Mi cuenta → Looks** puedes reabrir el look con su fecha, comparar, compartir las referencias de prendas o quitar el look.
+5. Para propuestas automáticas, abre **Asesoría** e indica ocasión, fecha, modalidad, presupuesto y preferencias. Puedes sustituir componentes en el probador.
+
+## Cita y alquiler
+
+1. En **Agendar prueba**, confirma fecha, horario y prendas. Comparte medidas únicamente si quieres usarlas en esa atención.
+2. Lleva el look al carrito. En confirmación, fija el período alrededor del evento, elige entrega, acepta las condiciones y confirma el pago simulado.
+3. Consulta el código del pedido y el seguimiento desde tu cuenta. Una operación activa puede generar una solicitud de revisión.
+4. En **ATTIRA Admin → Citas**, asigna un responsable, pasa la cita a preparación y márcala preparada.
+5. En **Logística**, busca el código y avanza preparación, recogida o envío, entrega, devolución pendiente y devolución.
+6. En **ATTIRA Care**, elige proveedor, registra inspección e incidencias, avanza limpieza y recepción, marca preparación y control de calidad. Aprueba el control antes de liberar cada unidad.
+
+## Compra y ajustes
+
+- Desde **Compra** o una ficha de hombre, abre **Esmoquin Medianoche**, selecciona talla y confirma. Consulta ventas e inventario físico en Administración.
+- En **Mi cuenta → Ajustes**, solicita ruedo, cintura, manga, largo o entalle. Define fecha y modalidad. El equipo registra responsable, costo y estados de evaluación, aprobación y entrega.
+- En **Inventario**, busca por código o estado, consulta fechas y registra bloqueos o añade unidades. Usa operaciones de reserva, logística y cuidado para actualizar unidades en esos circuitos.
+
+## Privacidad y restablecimiento
+
+Los perfiles de Lucía y Manuel permiten verificar vistas separadas. La sesión corresponde a una pestaña. Usa **Mi cuenta → Privacidad** para exportar o borrar tu perfil. Usa **Modo demostración → Restablecer datos demo** para restablecer el estado del navegador.
