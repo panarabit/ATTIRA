@@ -1104,6 +1104,18 @@
   .related > h2 {
     margin-bottom: 16px;
   }
+  .fitting-method {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .fitting-method [aria-pressed='true'],
+  .fitting-method [aria-pressed='true']:hover {
+    background: var(--wine);
+    border-color: var(--wine);
+    color: var(--white);
+  }
   .fitting-grid {
     display: grid;
     grid-template-columns: minmax(218px, 1fr) minmax(210px, 1.05fr) minmax(260px, 1.2fr);
@@ -1114,6 +1126,7 @@
     display: grid;
     gap: 13px;
     padding: 17px;
+    min-width: 0;
   }
   .fitting-controls .form-grid {
     gap: 8px;
@@ -1127,6 +1140,7 @@
     background: #efe2d1;
     padding: 17px 16px;
     border-radius: 4px;
+    scroll-margin-top: 18px;
   }
   .avatar-panel p:last-child {
     font-size: 0.8rem;
@@ -1138,6 +1152,82 @@
     width: 100%;
     max-height: 485px;
     margin: 10px 0;
+  }
+  .photo-guide p {
+    margin-top: 8px;
+  }
+  .photo-fitting > .checkbox {
+    align-items: flex-start;
+    padding: 10px;
+    background: var(--ivory);
+    border-radius: 3px;
+  }
+  .photo-fitting input[type='file'] {
+    padding: 6px;
+    font-size: 0.74rem;
+  }
+  .photo-fitting input[type='file']::file-selector-button {
+    border: 0;
+    border-radius: 2px;
+    color: var(--wine);
+    background: var(--ivory);
+    padding: 7px;
+    margin-inline-end: 6px;
+    font: inherit;
+    font-weight: 680;
+    cursor: pointer;
+  }
+  .photo-side {
+    gap: 5px;
+  }
+  .photo-status {
+    display: grid;
+    gap: 4px;
+  }
+  .photo-status:empty {
+    position: absolute;
+  }
+  .photo-status progress {
+    width: 100%;
+    accent-color: var(--wine);
+  }
+  .photo-measure {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+  }
+  .photo-measure small {
+    font-size: 0.73rem;
+    line-height: 1.4;
+  }
+  .photo-fitting details .form-grid {
+    margin-top: 10px;
+  }
+  .fitting-preview-product {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-bottom: 11px;
+    padding: 8px;
+    text-align: left;
+    border: 1px solid #dbc4af;
+    border-radius: 3px;
+    background: var(--white);
+    font-size: 0.86rem;
+    line-height: 1.4;
+  }
+  .fitting-preview-product img {
+    width: 49px;
+    height: 55px;
+    object-fit: cover;
+    border-radius: 2px;
+  }
+  .fitting-preview-product small {
+    display: block;
+    color: var(--muted);
+  }
+  .fitting-preview-link {
+    width: fit-content;
   }
   .fit-report {
     padding: 10px 0;
@@ -1171,6 +1261,9 @@
   .fit-report li strong {
     text-align: right;
     font-size: 0.75rem;
+  }
+  .fit-numbers {
+    text-align: right;
   }
   .fit-report li .icon-button {
     width: 30px;
@@ -1613,6 +1706,9 @@
     }
     .avatar-panel {
       grid-row: 1;
+    }
+    .fitting-grid-photo .avatar-panel {
+      grid-row: auto;
     }
     .avatar-svg {
       max-height: 352px;

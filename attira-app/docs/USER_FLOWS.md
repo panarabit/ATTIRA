@@ -4,7 +4,8 @@
 
 1. Desde **Inicio**, elige **Boda**, fecha futura y **Alquiler**. Como presupuesto ilustrativo, usa RD$5,200.
 2. Abre **Vestido Amatista**, elige una talla y consulta disponibilidad y calidad.
-3. Pulsa **Ver en el probador**. Puedes cambiar estructura, tono, tallas y color de vista. Introduce estatura, pecho, cintura, cadera y hombros. La ficha muestra holguras por zona. Agrega una cartera y, si el presupuesto lo permite, un accesorio. Si eliges otra pieza para la misma capa, el probador sustituye la anterior.
+3. Pulsa **Ver en el probador**. En **Medidas manuales**, introduce estatura, pecho, cintura, cadera y hombros, y ajusta la estructura, el tono y el color de vista del avatar. En **Probar con mi foto**, autoriza el análisis local y elige una foto frontal de cuerpo completo. Indica tu estatura para obtener estimaciones en centímetros y añade una foto lateral para estimar contornos. Corrige o completa las medidas y confírmalas para calcular tu talla.
+   - Filtra por categoría, talla, fecha y modalidad. Revisa las medidas que respaldan la recomendación y el inventario de la variante elegida. En el modo foto, la vista cambia al elegir otra pieza. **Añadir al look** incorpora la variante disponible a tu selección y sustituye las prendas incompatibles. **Quitar fotos y usar medidas manuales** vuelve al formulario manual.
 4. Guarda el look con una cuenta de cliente ficticia. En **Mi cuenta → Looks** puedes reabrir el look con su fecha, comparar, compartir las referencias de prendas o quitar el look.
 5. Para propuestas automáticas, abre **Asesoría** e indica ocasión, fecha, modalidad, presupuesto y preferencias. Puedes sustituir componentes en el probador.
 

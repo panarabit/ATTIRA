@@ -19,6 +19,7 @@ npm run test:e2e
 - **Integración.** Carrito, asignación atómica, idempotencia, compra agotada, choque de períodos y extensiones, roles, propiedad, capacidad de cita, ajustes, retorno e inspección.
 - **SQL.** Migración ejecutada contra PostgreSQL en WASM con roles y funciones de autenticación de prueba. Comprueba idempotencia, precios autoritativos, expiración, bloqueo superpuesto y aislamiento de perfiles y reservas.
 - **Navegador.** Boda con avatar y alquiler hasta control de calidad. Compra masculina directa, ajuste y corrección de inventario. Navegación móvil, búsqueda vacía, accesibilidad automatizada, recarga de ruta y caché sin conexión.
+- **Probador con foto.** Análisis frontal y lateral con el modelo real, corrección de medidas, cambio de prenda y variante, disponibilidad por fecha y modalidad, retirada del consentimiento y recuperación de errores en el perfil móvil. [Pruebas del recorrido](PHOTO_FITTING.md#pruebas-del-recorrido)
 
 La revisión automatizada comprueba parte de WCAG en la portada móvil. Una auditoría AA completa requiere además revisión manual con teclado, lector de pantalla y varios dispositivos. Las pruebas de interfaz y dominio ejercitan el alcance demo. La migración conectada requiere disponer de un entorno SQL y ejecutar pruebas con usuarios/roles diferentes antes de usarse comercialmente.
 

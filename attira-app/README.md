@@ -13,6 +13,8 @@ npm run dev
 
 Abre la URL que imprime Vite. Para abrir la compilación entregada sin reinstalar dependencias, ejecuta `node scripts/serve-demo.mjs` y visita `http://127.0.0.1:4173/`. El catálogo y la demostración funcionan sin cuenta externa ni variables de entorno.
 
+El primer arranque o build descarga el modelo local del probador. Las fotos se analizan en el navegador. [Método y configuración del probador con foto](docs/PHOTO_FITTING.md)
+
 ```bash
 npm run lint
 npm run format:check

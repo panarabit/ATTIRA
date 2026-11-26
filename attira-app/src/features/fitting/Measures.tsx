@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Ruler } from 'lucide-react';
 import { useApp } from '../../app/store';
@@ -17,6 +17,24 @@ const labels: Partial<Record<Zone, string>> = {
   shoulder: 'Mide de un extremo del hombro al otro.',
 };
 const preferenceValues: FitPreference[] = ['Regular', 'Entallado', 'Holgado'];
+function FitPreferenceField({
+  value,
+  onChange,
+}: {
+  value: FitPreference;
+  onChange: (value: FitPreference) => void;
+}) {
+  return (
+    <label>
+      Preferencia de ajuste
+      <select value={value} onChange={(event) => onChange(event.currentTarget.value as FitPreference)}>
+        {preferenceValues.map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
 export function MeasuresForm({
   body,
   onChange,
@@ -113,23 +131,16 @@ export function MeasuresForm({
         </p>
         <div className="form-grid">{extraZones.map(field)}</div>
       </details>
-      <label>
-        Preferencia de ajuste
-        <select
-          value={body?.preference ?? 'Regular'}
-          onChange={(event) =>
-            onChange({
-              measures: body?.measures ?? {},
-              preference: event.currentTarget.value as FitPreference,
-              updated: body?.updated ?? '',
-            })
-          }
-        >
-          {preferenceValues.map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </label>
+      <FitPreferenceField
+        value={body?.preference ?? 'Regular'}
+        onChange={(preference) =>
+          onChange({
+            measures: body?.measures ?? {},
+            preference,
+            updated: body?.updated ?? '',
+          })
+        }
+      />
       <label className="checkbox">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} />{' '}
         Acepto guardar estas medidas en este navegador para el probador.
@@ -142,6 +153,105 @@ export function MeasuresForm({
           Actualizado el {new Date(body.updated).toLocaleDateString('es-DO')}
         </p>
       )}
+    </form>
+  );
+}
+
+const photoZones = basicZones.filter((zone) => zone !== 'height');
+export function PhotoMeasuresForm({
+  estimates,
+  initialPreference,
+  confirmed,
+  onReview,
+}: {
+  estimates: Measures;
+  initialPreference: FitPreference;
+  confirmed: boolean;
+  onReview: (body: Body | undefined) => void;
+}) {
+  const prefix = useId();
+  const [edits, setEdits] = useState<Partial<Record<Zone, string>>>({});
+  const [preference, setPreference] = useState(initialPreference);
+  const values = { ...estimates, ...edits };
+  const measures: Measures = {};
+  let invalid = false;
+  for (const zone of ['height', ...photoZones, ...extraZones] as Zone[]) {
+    const input = values[zone];
+    if (input === undefined || input === '') continue;
+    const value = Number(input);
+    if (validMeasures({ [zone]: value })) measures[zone] = value;
+    else invalid = true;
+  }
+  const anyFitMeasure = Object.keys(measures).some((zone) => zone !== 'height' && zone !== 'arm');
+  function field(zone: Zone) {
+    const value = values[zone] ?? '';
+    const inRange = value === '' || validMeasures({ [zone]: Number(value) });
+    const [min, max] = zoneLimits[zone];
+    const id = prefix + zone;
+    return (
+      <div className="photo-measure" key={zone}>
+        <label htmlFor={id}>{zoneNames[zone]} (cm)</label>
+        <input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          min={min}
+          max={max}
+          step="any"
+          aria-describedby={id + '-help'}
+          aria-invalid={!inRange || undefined}
+          value={value}
+          onChange={(event) => {
+            const text = event.currentTarget.value;
+            setEdits((previous) => ({ ...previous, [zone]: text }));
+            onReview(undefined);
+          }}
+        />
+        <small id={id + '-help'} className={inRange ? 'muted' : 'field-error'}>
+          {!inRange
+            ? 'Usa un valor entre ' + min + ' y ' + max + ' cm.'
+            : value === ''
+              ? 'Pendiente de confirmar'
+              : edits[zone] === undefined
+                ? 'Estimada · revisa con una cinta'
+                : 'Ingresada por ti'}
+        </small>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="form-stack"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (anyFitMeasure && !invalid) onReview({ measures, preference, updated: '' });
+      }}
+    >
+      <h3>Revisa tus medidas</h3>
+      <p className="muted small">
+        Corrige las estimaciones y completa con una cinta las medidas que conozcas.
+      </p>
+      <div className="form-grid">{photoZones.map(field)}</div>
+      <details>
+        <summary>Medidas adicionales</summary>
+        <div className="form-grid">{extraZones.map(field)}</div>
+      </details>
+      <FitPreferenceField
+        value={preference}
+        onChange={(value) => {
+          setPreference(value);
+          onReview(undefined);
+        }}
+      />
+      <button className="button primary" type="submit" disabled={confirmed || invalid || !anyFitMeasure}>
+        Confirmar medidas
+      </button>
+      <p className="muted small" role="status">
+        {confirmed
+          ? 'Medidas confirmadas para recomendar tallas.'
+          : 'Confirma las medidas que usarás para calcular tu talla.'}
+      </p>
     </form>
   );
 }

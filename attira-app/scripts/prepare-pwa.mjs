@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 const source = 'dist/sw.js';
-const files = (await readdir('dist/assets')).filter((file) => /\.(css|js|woff2)$/.test(file)).sort();
+const files = (await readdir('dist/assets'))
+  .filter(
+    (file) =>
+      /\.(css|js|woff2)$/.test(file) &&
+      !/^(photoWorker|photoOnPage|vision_wasm(?:_module)?_internal)-/.test(file),
+  )
+  .sort();
 const version = createHash('sha256')
   .update(JSON.stringify(files))
   .update(await readFile(source))

@@ -1,23 +1,27 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarDays, Check, RotateCcw, Save, ShoppingBag, X } from 'lucide-react';
+import { CalendarDays, Camera, RotateCcw, Ruler, Save, ShoppingBag, X } from 'lucide-react';
 import { useApp, addLines } from '../../app/store';
-import { PageHeading, useCustomerAction } from '../../components/ui';
+import { PageHeading, ProductImage, useCustomerAction } from '../../components/ui';
 import {
-  availableUnits,
-  fit,
+  categories,
+  dayLabel,
   modeLabel,
   money,
-  rangeFor,
   recommend,
   today,
   totalFor,
-  zoneNames,
+  validDate,
 } from '../../domain/rules';
 import { owns, uniqueId } from '../../domain/operations';
-import type { Body, Cut, Line, Mode } from '../../domain/types';
+import type { Body, Cut, Line, Mode, Product } from '../../domain/types';
 import { Avatar } from './Avatar';
 import { MeasuresForm } from './Measures';
+import { PhotoAvatar } from './PhotoAvatar';
+import { PhotoFitting } from './PhotoFitting';
+import { FittingReport } from './FittingReport';
+import { fittingCatalog, fittingStock, fittingVariant } from './fittingInventory';
+import type { FrontPhoto } from './photoAnalysis';
 
 export const encodeLines = (lines: Line[]) =>
   lines.map((x) => [x.productId, x.variantId, x.mode].join('~')).join(',');
@@ -48,7 +52,24 @@ const incompatible: Partial<Record<Cut, Cut[]>> = {
   shirt: ['dress', 'jumpsuit', 'shirt'],
   trousers: ['dress', 'suit', 'jumpsuit', 'trousers'],
 };
+function addToLook(products: Product[], items: Line[], next: Line) {
+  const cut = products.find((product) => product.id === next.productId)?.cut;
+  if (!cut) return items;
+  const replace = incompatible[cut] ?? [cut];
+  return [
+    ...items.filter((item) => {
+      const previous = products.find((product) => product.id === item.productId)?.cut;
+      return previous && !replace.includes(previous) && item.productId !== next.productId;
+    }),
+    next,
+  ];
+}
+
 export default function Fitting() {
+  const { account } = useApp();
+  return <FittingSession key={account.id} />;
+}
+function FittingSession() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { state, customer, run } = useApp();
@@ -62,10 +83,19 @@ export default function Fitting() {
     const variant = first?.variants.find((v) => v.id === params.get('v')) ?? first?.variants[0];
     return first && variant ? [{ productId: first.id, variantId: variant.id, mode: initMode }] : [];
   });
-  const [body, setBody] = useState<Body | undefined>(customer.body);
-  const [selected, setSelected] = useState(first?.id ?? products[0]?.id ?? '');
-  const [mode, setMode] = useState<Mode>(initMode);
-  const [date, setDate] = useState(params.get('date') ?? today());
+  const [manualBody, setManualBody] = useState<Body | undefined>(customer.body);
+  const [withPhoto, setWithPhoto] = useState(false);
+  const [front, setFront] = useState<FrontPhoto>();
+  const [photoBody, setPhotoBody] = useState<Body>();
+  const [selected, setSelected] = useState(first?.id ?? lines[0]?.productId ?? '');
+  const [chosen, setChosen] = useState<{ productId: string; variantId: string }>();
+  const [category, setCategory] = useState('');
+  const [size, setSize] = useState('');
+  const [mode, setMode] = useState<Mode>(lines[0]?.mode ?? initMode);
+  const [date, setDate] = useState(() => {
+    const fromLink = params.get('date') ?? '';
+    return validDate(fromLink) ? fromLink : today();
+  });
   const [shape, setShape] = useState<'soft' | 'straight'>(
     first?.category === 'Hombre' ? 'straight' : 'soft',
   );
@@ -73,98 +103,203 @@ export default function Fitting() {
   const [tint, setTint] = useState('');
   const [name, setName] = useState('Mi look');
   const [compare, setCompare] = useState('');
-  const current = products.find((x) => x.id === selected);
-  const selectedLine = lines.find((x) => x.productId === selected);
+  const body = withPhoto ? photoBody : manualBody;
+  const catalog = fittingCatalog(state, { category, size, mode, date });
+  const entry =
+    catalog.find(({ product }) => product.id === selected) ??
+    (withPhoto ? undefined : catalog.find(({ available }) => available));
+  const current = entry?.product;
+  const selectedLine = lines.find((x) => x.productId === current?.id);
   const rec = current ? recommend(current, body) : undefined;
-  const variant =
-    current?.variants.find((x) => x.id === selectedLine?.variantId) ??
-    rec?.variant ??
-    current?.variants[0];
-  const result = current && variant ? fit(current, variant, body) : undefined;
-  const lookProducts = lines.flatMap((line) => products.filter((p) => p.id === line.productId));
+  const variants = entry?.variants ?? [];
+  const preferred = chosen?.productId === current?.id ? chosen?.variantId : selectedLine?.variantId;
+  const option = fittingVariant(variants, preferred, rec?.variant.id);
+  const variant = option?.variant;
+  const units = option?.units ?? 0;
+  const activeLine: Line | undefined =
+    current && variant ? { productId: current.id, variantId: variant.id, mode } : undefined;
+  const previewLines = front && activeLine ? addToLook(products, lines, activeLine) : lines;
+  const previewItems = previewLines.flatMap((line) => {
+    const product = products.find((item) => item.id === line.productId);
+    const variant = product?.variants.find((item) => item.id === line.variantId);
+    return product && variant ? [{ product, variant }] : [];
+  });
   const compareLook = customer.looks.find((x) => x.id === compare);
-  const change = (next: Line) => {
-    const cut = products.find((p) => p.id === next.productId)?.cut;
-    if (!cut) return;
-    const replace = incompatible[cut] ?? [cut];
-    setLines((items) => [
-      ...items.filter((item) => {
-        const previous = products.find((p) => p.id === item.productId)?.cut;
-        return previous && !replace.includes(previous) && item.productId !== next.productId;
-      }),
-      next,
-    ]);
-  };
-  const add = (id: string) => {
-    const p = products.find((x) => x.id === id);
-    const v = p ? (recommend(p, body)?.variant ?? p.variants[0]) : undefined;
-    if (p && v)
-      change({
-        productId: id,
-        variantId: v.id,
-        mode: p.prices[mode] !== undefined ? mode : mode === 'rent' ? 'buy' : 'rent',
-      });
-  };
+  const change = (next: Line) => setLines((items) => addToLook(products, items, next));
+  function selectProduct(id: string) {
+    setSelected(id);
+    const next = catalog.find(({ product }) => product.id === id);
+    const previous = lines.find((line) => line.productId === id);
+    const option =
+      next &&
+      fittingVariant(next.variants, previous?.variantId, recommend(next.product, body)?.variant.id);
+    setChosen(option ? { productId: id, variantId: option.variant.id } : undefined);
+  }
+  function switchToManual() {
+    setWithPhoto(false);
+    setFront(undefined);
+    setPhotoBody(undefined);
+  }
   const locationParams = new URLSearchParams({ look: encodeLines(lines), date });
-  const allAvailable = lines.every((line) => availableUnits(state, line, rangeFor(date)).length > 0);
+  const stock = fittingStock(state, date);
+  const allAvailable = lines.every((line) => stock(line) > 0);
+  const options = catalog.filter(({ product, available }) => available || product.id === current?.id);
+  const sizes = [
+    ...new Set(
+      products.flatMap((product) =>
+        !category || product.category === category ? product.variants.map((item) => item.size) : [],
+      ),
+    ),
+  ];
+  const availability = units
+    ? units + (units === 1 ? ' unidad disponible' : ' unidades disponibles')
+    : 'Sin disponibilidad';
   return (
     <div className="container content-page">
       <PageHeading
         eyebrow="ATTIRA VIRTUAL FITTING"
         title="Probador virtual"
-        summary="Combina prendas sobre un avatar que responde a tus medidas."
+        summary="Prueba prendas sobre una recreación de tu figura o un avatar ajustado a tus medidas."
       />
-      <div className="fitting-grid">
+      <div className="fitting-method" role="group" aria-label="Método del probador">
+        <button
+          type="button"
+          className="button outline"
+          aria-pressed={!withPhoto}
+          onClick={switchToManual}
+        >
+          <Ruler size={17} aria-hidden="true" /> Medidas manuales
+        </button>
+        <button
+          type="button"
+          className="button outline"
+          aria-pressed={withPhoto}
+          onClick={() => setWithPhoto(true)}
+        >
+          <Camera size={17} aria-hidden="true" /> Probar con mi foto
+        </button>
+      </div>
+      <div className={'fitting-grid' + (withPhoto ? ' fitting-grid-photo' : '')}>
         <section className="panel fitting-controls">
-          <MeasuresForm body={body} onChange={setBody} compact />
-          <div className="divider" />
-          <label>
-            Estructura del avatar
-            <select value={shape} onChange={(e) => setShape(e.currentTarget.value as typeof shape)}>
-              <option value="soft">Curvas suaves</option>
-              <option value="straight">Líneas rectas</option>
-            </select>
-          </label>
-          <div className="form-grid">
-            <label>
-              Tono de piel
-              <select value={skin} onChange={(e) => setSkin(e.currentTarget.value)}>
-                <option value="#e0ac87">Claro</option>
-                <option value="#bd835b">Cálido</option>
-                <option value="#a46c4f">Medio</option>
-                <option value="#744931">Profundo</option>
-                <option value="#513122">Oscuro</option>
-              </select>
-            </label>
-            <label>
-              Color de vista
-              <select value={tint} onChange={(e) => setTint(e.currentTarget.value)}>
-                <option value="">Original</option>
-                <option value="#542735">Borgoña</option>
-                <option value="#16453c">Verde</option>
-                <option value="#24252a">Grafito</option>
-                <option value="#c3a57f">Arena</option>
-              </select>
-            </label>
-          </div>
+          {withPhoto ? (
+            <PhotoFitting
+              front={front}
+              onFront={setFront}
+              confirmed={photoBody !== undefined}
+              onReview={setPhotoBody}
+              initialPreference={manualBody?.preference ?? 'Regular'}
+              onManual={switchToManual}
+            />
+          ) : (
+            <>
+              <MeasuresForm body={manualBody} onChange={setManualBody} compact />
+              <div className="divider" />
+              <label>
+                Estructura del avatar
+                <select value={shape} onChange={(e) => setShape(e.currentTarget.value as typeof shape)}>
+                  <option value="soft">Curvas suaves</option>
+                  <option value="straight">Líneas rectas</option>
+                </select>
+              </label>
+              <div className="form-grid">
+                <label>
+                  Tono de piel
+                  <select value={skin} onChange={(e) => setSkin(e.currentTarget.value)}>
+                    <option value="#e0ac87">Claro</option>
+                    <option value="#bd835b">Cálido</option>
+                    <option value="#a46c4f">Medio</option>
+                    <option value="#744931">Profundo</option>
+                    <option value="#513122">Oscuro</option>
+                  </select>
+                </label>
+                <label>
+                  Color de vista
+                  <select value={tint} onChange={(e) => setTint(e.currentTarget.value)}>
+                    <option value="">Original</option>
+                    <option value="#542735">Borgoña</option>
+                    <option value="#16453c">Verde</option>
+                    <option value="#24252a">Grafito</option>
+                    <option value="#c3a57f">Arena</option>
+                  </select>
+                </label>
+              </div>
+            </>
+          )}
         </section>
-        <section className="avatar-panel" aria-label="Vista del avatar">
-          <p className="eyebrow">VISTA ILUSTRATIVA</p>
-          <Avatar body={body} products={lookProducts} shape={shape} tint={tint} skin={skin} />
-          <p>Guía visual estilizada. Verifica el ajuste y la caída de la prenda en el showroom.</p>
+        <section
+          className="avatar-panel"
+          id="vista-probador"
+          tabIndex={-1}
+          aria-label="Vista del avatar"
+        >
+          {withPhoto ? (
+            <>
+              <p className="eyebrow">APROXIMACIÓN VISUAL</p>
+              {front ? (
+                <>
+                  <PhotoAvatar figure={front.figure} items={previewItems} body={body} />
+                  {current && variant && (
+                    <div className="fitting-preview-product">
+                      {current.image && <ProductImage product={current} />}
+                      <div>
+                        <strong>
+                          {current.name} · {variant.size}
+                        </strong>
+                        <small>
+                          {modeLabel(mode)} · {availability}
+                        </small>
+                        {rec && <small>Talla recomendada {rec.variant.size}</small>}
+                      </div>
+                    </div>
+                  )}
+                  <p>Comprueba el ajuste y la caída de la prenda en el showroom.</p>
+                </>
+              ) : (
+                <p>Tu recreación aparecerá aquí cuando se procese la foto frontal.</p>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="eyebrow">VISTA ILUSTRATIVA</p>
+              <Avatar
+                body={body}
+                products={previewItems.map(({ product }) => product)}
+                shape={shape}
+                tint={tint}
+                skin={skin}
+              />
+              <p>Guía visual estilizada. Verifica el ajuste y la caída de la prenda en el showroom.</p>
+            </>
+          )}
         </section>
         <section className="panel fitting-controls">
           <h2>Arma tu look</h2>
-          <label>
-            Prenda o accesorio
-            <select value={selected} onChange={(e) => setSelected(e.currentTarget.value)}>
-              {products.map((x) => (
-                <option value={x.id} key={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="form-grid">
+            <label>
+              Categoría
+              <select
+                value={category}
+                onChange={(event) => {
+                  setCategory(event.currentTarget.value);
+                  setSize('');
+                }}
+              >
+                <option value="">Todas</option>
+                {categories.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Filtrar por talla
+              <select value={size} onChange={(event) => setSize(event.currentTarget.value)}>
+                <option value="">Todas</option>
+                {sizes.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className="form-grid">
             <label>
               Modalidad
@@ -187,67 +322,90 @@ export default function Fitting() {
                 type="date"
                 min={today()}
                 value={date}
+                aria-invalid={date < today() || undefined}
                 onChange={(e) => setDate(e.currentTarget.value || today())}
               />
             </label>
           </div>
-          <button
-            type="button"
-            className="button primary"
-            onClick={() => add(selected)}
-            disabled={!current}
-          >
-            Añadir al avatar
-          </button>
-          {current && variant && (
-            <div className="fit-report">
-              <h3>Compatibilidad · {current.name}</h3>
+          {date < today() && (
+            <p role="alert" className="field-error small">
+              Elige la fecha de hoy o una fecha futura.
+            </p>
+          )}
+          <label>
+            Prenda o accesorio
+            <select
+              value={current?.id ?? ''}
+              disabled={!options.length}
+              onChange={(event) => selectProduct(event.currentTarget.value)}
+            >
+              <option value="" disabled>
+                Elige una prenda
+              </option>
+              {options.map(({ product, available }) => (
+                <option value={product.id} key={product.id}>
+                  {product.name}
+                  {available ? '' : ' · Sin disponibilidad'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!options.some(({ available }) => available) && (
+            <p className="muted small" role="status">
+              No hay prendas disponibles con estos filtros.
+            </p>
+          )}
+          {current && variant && activeLine && (
+            <>
               <label>
                 Talla
                 <select
                   value={variant.id}
-                  onChange={(e) =>
-                    change({
-                      productId: current.id,
-                      variantId: e.currentTarget.value,
-                      mode: selectedLine?.mode ?? mode,
-                    })
-                  }
+                  onChange={(event) => {
+                    const variantId = event.currentTarget.value;
+                    setSelected(current.id);
+                    setChosen({ productId: current.id, variantId });
+                    if (
+                      !withPhoto &&
+                      variants.some((item) => item.variant.id === variantId && item.units > 0)
+                    )
+                      change({ ...activeLine, variantId });
+                  }}
                 >
-                  {current.variants.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.size}
+                  {variants.map(({ variant, units }) => (
+                    <option key={variant.id} value={variant.id}>
+                      {variant.size}
+                      {units ? '' : ' · Sin disponibilidad'}
                     </option>
                   ))}
                 </select>
               </label>
-              {rec && (
-                <p>
-                  <Check size={15} /> Talla orientativa <strong>{rec.variant.size}</strong>
-                </p>
-              )}
-              {result?.count ? (
-                <ul>
-                  {result.rows.map((row) => (
-                    <li key={row.zone}>
-                      {zoneNames[row.zone]}{' '}
-                      <strong>
-                        {row.gap !== undefined
-                          ? (`${row.gap > 0 ? '+' : ''}${row.gap} cm · ` as string)
-                          : ''}
-                        {row.status}
-                      </strong>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">
-                  {result?.rows.length
-                    ? 'Completa las medidas para comparar holguras.'
-                    : 'Accesorio de talla única.'}
-                </p>
-              )}
-            </div>
+              <p className={'availability' + (units ? ' positive' : '')} role="status">
+                <span /> {availability} · {modeLabel(mode)} · {dayLabel(date)}
+              </p>
+              <div className="inline-actions">
+                <button
+                  className="button primary"
+                  type="button"
+                  onClick={() => change(activeLine)}
+                  disabled={!units}
+                >
+                  {withPhoto ? 'Añadir al look' : 'Añadir al avatar'}
+                </button>
+                {front && (
+                  <a className="text-link fitting-preview-link" href="#vista-probador">
+                    Ver la prenda en mi figura
+                  </a>
+                )}
+              </div>
+              <FittingReport
+                product={current}
+                variant={variant}
+                body={body}
+                recommendation={rec}
+                withPhoto={withPhoto}
+              />
+            </>
           )}
           <div className="fit-report">
             <div className="subheading">
@@ -259,6 +417,8 @@ export default function Fitting() {
                 onClick={() => {
                   setLines([]);
                   setTint('');
+                  setSelected('');
+                  setChosen(undefined);
                 }}
               >
                 <RotateCcw size={16} />
@@ -274,10 +434,7 @@ export default function Fitting() {
                       {p?.name}{' '}
                       <small>
                         {p?.variants.find((x) => x.id === line.variantId)?.size} · {modeLabel(line.mode)}{' '}
-                        ·{' '}
-                        {availableUnits(state, line, rangeFor(date)).length
-                          ? 'Disponible'
-                          : 'Sin disponibilidad'}
+                        · {stock(line) ? 'Disponible' : 'Sin disponibilidad'}
                       </small>
                     </div>
                     <button
@@ -373,6 +530,11 @@ export default function Fitting() {
                   className="link-button"
                   onClick={() => {
                     setLines(compareLook.lines);
+                    setSelected(compareLook.lines[0]?.productId ?? '');
+                    setChosen(undefined);
+                    if (compareLook.lines[0]) setMode(compareLook.lines[0].mode);
+                    setCategory('');
+                    setSize('');
                     if (compareLook.date) setDate(compareLook.date);
                   }}
                 >
