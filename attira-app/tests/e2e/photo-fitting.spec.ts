@@ -163,6 +163,35 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(avatar).toHaveCount(0);
 });
 
+test('reanuda la misma foto cuando el trabajador de análisis queda sin responder', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Worker = new Proxy(window.Worker, {
+      construct(original, args) {
+        if (String(args[0]).includes('photoWorker')) {
+          return { postMessage() {}, terminate() {} };
+        }
+        return Reflect.construct(original, args);
+      },
+    });
+  });
+  await page.goto('/probador-virtual');
+  const photos = await testPhotos(page);
+  await page.getByRole('button', { name: 'Probar con mi foto' }).click();
+  await page.getByRole('checkbox', { name: /Autorizo el procesamiento/ }).check();
+  await page.clock.install();
+  const chooser = page.waitForEvent('filechooser');
+  await expect(page.getByText('Elegir foto', { exact: true })).toBeVisible();
+  await page.getByLabel('Foto frontal', { exact: true }).click();
+  await (await chooser).setFiles(photos.front);
+  await expect(page.getByText('Iniciando el análisis…')).toBeVisible();
+  await page.clock.fastForward(8_001);
+  await expect(page.getByRole('img', { name: 'Recreación visual a partir de tu foto' })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText('Cambiar foto', { exact: true })).toBeVisible();
+  await expect(page.locator('.photo-fitting [role=alert]')).toHaveCount(0);
+});
+
 test.describe('navegador sin OffscreenCanvas', () => {
   test.use({ serviceWorkers: 'block' });
 
@@ -188,6 +217,24 @@ test.describe('navegador sin OffscreenCanvas', () => {
     await upload.setInputFiles(photos.front);
     await expect(alert).toContainText('No pudimos procesar la foto en este navegador.');
     await page.unroute('**/*.task');
+
+    await page.clock.install();
+    let releaseModelRequest: () => void = () => {};
+    const pausedModel = new Promise<void>((resolve) => {
+      releaseModelRequest = resolve;
+    });
+    await page.route('**/*.task', async (route) => {
+      await pausedModel;
+      await route.abort().catch(() => {});
+    });
+    const modelRequest = page.waitForRequest('**/*.task');
+    await upload.setInputFiles(photos.front);
+    await modelRequest;
+    await page.clock.fastForward(45_001);
+    await expect(alert).toContainText('El modelo del probador tardó demasiado en cargar.');
+    releaseModelRequest();
+    await page.unroute('**/*.task');
+
     await upload.setInputFiles(photos.cropped);
     await expect(alert).toContainText(/cuerpo completo|figura completa/, { timeout: 50_000 });
     await upload.setInputFiles(photos.front);

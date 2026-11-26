@@ -24,6 +24,8 @@ En Netlify y en `scripts/serve-demo.mjs` ya está configurado el permiso CSP de 
 
 `npm run build` seguido de `npm run test:e2e -- tests/e2e/photo-fitting.spec.ts` ejecuta los recorridos del probador contra la compilación con la CSP de producción. El navegador usa un perfil móvil y corre el modelo real con una referencia ficticia de frente y de perfil. Las pruebas verifican consentimiento, procesamiento automático, revisión de medidas, cambio de talla y prenda, disponibilidad, retirada y recuperación ante formatos inválidos o encuadres incompletos.
 
+Si el trabajador se bloquea, el probador vuelve a intentar el análisis en la propia página con la misma foto. Si el intento también se interrumpe, el mensaje indica si falló al iniciar, leer la foto, cargar el modelo o analizar la figura. Las pruebas simulan un trabajador que deja de responder y una descarga del modelo que no termina.
+
 La referencia ficticia de las pruebas se generó con ImageGen. [Referencia frontal y lateral](../tests/fixtures/fitting-poses.png)
 
 <details>

@@ -13,15 +13,78 @@ import type {
 } from './photoAnalysis';
 
 const photoFormats = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
-const stages: Record<PhotoStage, { value: number; text: string }> = {
-  read: { value: 1, text: 'Preparando la foto…' },
-  load: { value: 2, text: 'Cargando el modelo en tu dispositivo…' },
-  detect: { value: 3, text: 'Detectando la pose y los contornos…' },
-  trace: { value: 4, text: 'Reconstruyendo las proporciones…' },
+type PhotoProgress = 'start' | PhotoStage;
+const analysisTimeout =
+  'El análisis de la figura tardó demasiado. Vuelve a elegir la foto o continúa con medidas manuales.';
+const stages: Record<PhotoProgress, { value: number; text: string; wait: number; timeout: string }> = {
+  start: {
+    value: 1,
+    text: 'Iniciando el análisis…',
+    wait: 8_000,
+    timeout: 'El análisis no pudo iniciar. Recarga el probador y vuelve a elegir la foto.',
+  },
+  read: {
+    value: 2,
+    text: 'Preparando la foto…',
+    wait: 15_000,
+    timeout: 'El navegador no terminó de leer la foto. Vuelve a elegirla o guarda una copia en JPG.',
+  },
+  load: {
+    value: 3,
+    text: 'Cargando el modelo en tu dispositivo…',
+    wait: 45_000,
+    timeout: 'El modelo del probador tardó demasiado en cargar. Vuelve a intentarlo.',
+  },
+  detect: {
+    value: 4,
+    text: 'Detectando la pose y los contornos…',
+    wait: 18_000,
+    timeout: analysisTimeout,
+  },
+  trace: {
+    value: 5,
+    text: 'Reconstruyendo las proporciones…',
+    wait: 10_000,
+    timeout: analysisTimeout,
+  },
 };
 const processingError =
   'No pudimos procesar la foto en este navegador. Inténtalo de nuevo o usa las medidas manuales.';
-type PhotoJob = { worker?: Worker; timeout: number; controller: AbortController };
+type PhotoJob = { worker?: Worker; timeout?: number; controller: AbortController };
+
+function PhotoPicker({
+  label,
+  instructions,
+  ready,
+  disabled,
+  onSelect,
+}: {
+  label: string;
+  instructions: string;
+  ready: boolean;
+  disabled: boolean;
+  onSelect: (file?: File) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <span className="photo-picker">
+        <span aria-hidden="true">{ready ? 'Cambiar foto' : 'Elegir foto'}</span>
+        <input
+          aria-label={label}
+          aria-describedby={instructions}
+          type="file"
+          accept={photoFormats}
+          disabled={disabled}
+          onChange={(event) => {
+            onSelect(event.currentTarget.files?.[0]);
+            event.currentTarget.value = '';
+          }}
+        />
+      </span>
+    </label>
+  );
+}
 
 export function PhotoFitting({
   front,
@@ -43,7 +106,7 @@ export function PhotoFitting({
   const [height, setHeight] = useState('');
   const [side, setSide] = useState<SidePhoto>();
   const [revision, setRevision] = useState(0);
-  const [stage, setStage] = useState<PhotoStage>();
+  const [stage, setStage] = useState<PhotoProgress>();
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const active = useRef<PhotoJob | undefined>(undefined);
@@ -73,18 +136,20 @@ export function PhotoFitting({
   function upload(view: PhotoView, file?: File) {
     if (!consent || !file || (view === 'side' && !front)) return;
     stop();
-    setStage('read');
     setStatus('');
     setError('');
     const request: PhotoRequest = { view, file, frontShoulder: front?.shoulderSpan };
-    const job: PhotoJob = {
-      controller: new AbortController(),
-      timeout: window.setTimeout(
-        () => fail('El procesamiento tardó demasiado. Intenta con una foto más ligera.'),
-        75_000,
-      ),
-    };
+    const job: PhotoJob = { controller: new AbortController() };
     active.current = job;
+    function advance(next: PhotoProgress) {
+      window.clearTimeout(job.timeout);
+      setStage(next);
+      job.timeout = window.setTimeout(() => {
+        if (active.current !== job) return;
+        if (job.worker) void processOnPage();
+        else fail(stages[next].timeout);
+      }, stages[next].wait);
+    }
     function fail(message: string) {
       if (active.current !== job) return;
       stop();
@@ -94,7 +159,7 @@ export function PhotoFitting({
     function receive(data: PhotoResponse) {
       if (active.current !== job) return;
       if (data.kind === 'stage') {
-        setStage(data.stage);
+        advance(data.stage);
         return;
       }
       if (data.kind === 'error') {
@@ -116,8 +181,10 @@ export function PhotoFitting({
       }
     }
     async function processOnPage() {
+      if (active.current !== job) return;
       job.worker?.terminate();
       job.worker = undefined;
+      advance('start');
       try {
         const { processPhotoOnPage } = await import('./photoOnPage');
         const observation = await processPhotoOnPage(
@@ -137,6 +204,7 @@ export function PhotoFitting({
     try {
       const worker = new Worker(new URL('./photoWorker.ts', import.meta.url), { type: 'module' });
       job.worker = worker;
+      advance('start');
       worker.onmessage = ({ data }: MessageEvent<PhotoResponse>) => {
         if (job.worker === worker) receive(data);
       };
@@ -178,19 +246,13 @@ export function PhotoFitting({
           análisis.
         </span>
       </label>
-      <label>
-        Foto frontal
-        <input
-          aria-describedby={instructions}
-          type="file"
-          accept={photoFormats}
-          disabled={!consent}
-          onChange={(event) => {
-            upload('front', event.currentTarget.files?.[0]);
-            event.currentTarget.value = '';
-          }}
-        />
-      </label>
+      <PhotoPicker
+        label="Foto frontal"
+        instructions={instructions}
+        ready={!!front}
+        disabled={!consent}
+        onSelect={(file) => upload('front', file)}
+      />
       <label>
         Estatura de referencia (cm)
         <input
@@ -214,19 +276,13 @@ export function PhotoFitting({
       </label>
       {front && (
         <div className="form-stack photo-side">
-          <label>
-            Foto lateral (opcional)
-            <input
-              type="file"
-              accept={photoFormats}
-              aria-describedby={instructions + '-side'}
-              disabled={!consent}
-              onChange={(event) => {
-                upload('side', event.currentTarget.files?.[0]);
-                event.currentTarget.value = '';
-              }}
-            />
-          </label>
+          <PhotoPicker
+            label="Foto lateral (opcional)"
+            instructions={instructions + '-side'}
+            ready={!!side}
+            disabled={!consent}
+            onSelect={(file) => upload('side', file)}
+          />
           <small className="muted" id={instructions + '-side'}>
             Para estimar contornos, añade una foto de perfil con los brazos un poco adelantados. Usa la
             misma ropa y mantén visible el cuerpo completo.
@@ -253,7 +309,7 @@ export function PhotoFitting({
         {stage ? (
           <>
             {stages[stage].text}
-            <progress aria-label="Progreso del procesamiento" value={stages[stage].value} max={5} />
+            <progress aria-label="Progreso del procesamiento" value={stages[stage].value} max={6} />
           </>
         ) : (
           status

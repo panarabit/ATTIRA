@@ -1162,20 +1162,37 @@
     background: var(--ivory);
     border-radius: 3px;
   }
-  .photo-fitting input[type='file'] {
-    padding: 6px;
-    font-size: 0.74rem;
-  }
-  .photo-fitting input[type='file']::file-selector-button {
-    border: 0;
-    border-radius: 2px;
+  .photo-picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #9b727e;
+    border-radius: 3px;
     color: var(--wine);
+    background: var(--white);
+  }
+  .photo-picker:hover:not(:has(input:disabled)) {
     background: var(--ivory);
-    padding: 7px;
-    margin-inline-end: 6px;
-    font: inherit;
-    font-weight: 680;
+  }
+  .photo-picker:has(input:disabled) {
+    opacity: 0.55;
+  }
+  .photo-picker:has(input:focus-visible) {
+    outline: 2px solid var(--wine);
+    outline-offset: 3px;
+  }
+  .photo-picker input[type='file'] {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    padding: 0;
+    opacity: 0;
     cursor: pointer;
+  }
+  .photo-picker input[type='file']:disabled {
+    cursor: not-allowed;
   }
   .photo-side {
     gap: 5px;
