@@ -6,26 +6,36 @@ import { shiftDay, today } from '../../src/domain/rules';
 
 test.use({ ...devices['Pixel 7'], actionTimeout: 10_000 });
 
-async function testPhotos(page: Page) {
+const detectorGraph = /\/assets\/pose-detector-[^/]+\.json$/;
+
+async function testPhotos(page: Page, large = false) {
   const fixture = await readFile(new URL('../fixtures/fitting-poses.png', import.meta.url));
-  const photos = await page.evaluate(async (data) => {
-    const source = new Image();
-    source.src = 'data:image/png;base64,' + data;
-    await source.decode();
-    const width = source.naturalWidth / 2;
-    function encode(x: number, height: number) {
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      canvas.getContext('2d')!.drawImage(source, x, 0, width, height, 0, 0, width, height);
-      return canvas.toDataURL('image/jpeg', 0.94).split(',')[1]!;
-    }
-    return {
-      front: encode(0, source.naturalHeight),
-      side: encode(width, source.naturalHeight),
-      cropped: encode(0, Math.round(source.naturalHeight * 0.57)),
-    };
-  }, fixture.toString('base64'));
+  const photos = await page.evaluate(
+    async ({ data, large }) => {
+      const source = new Image();
+      source.src = 'data:image/png;base64,' + data;
+      await source.decode();
+      const width = source.naturalWidth / 2;
+      function encode(x: number, height: number, outputHeight = height, rotate = false) {
+        const canvas = document.createElement('canvas');
+        const outputWidth = Math.round((width / height) * outputHeight);
+        canvas.width = rotate ? outputHeight : outputWidth;
+        canvas.height = rotate ? outputWidth : outputHeight;
+        const context = canvas.getContext('2d')!;
+        if (rotate) context.setTransform(0, -1, 1, 0, 0, outputWidth);
+        context.drawImage(source, x, 0, width, height, 0, 0, outputWidth, outputHeight);
+        const base64 = canvas.toDataURL('image/jpeg', 0.94).split(',')[1]!;
+        canvas.width = canvas.height = 0;
+        return base64;
+      }
+      return {
+        front: encode(0, source.naturalHeight, large ? 8_000 : source.naturalHeight, large),
+        side: encode(width, source.naturalHeight),
+        cropped: encode(0, Math.round(source.naturalHeight * 0.57)),
+      };
+    },
+    { data: fixture.toString('base64'), large },
+  );
   return Object.fromEntries(
     Object.entries(photos).map(([view, data]) => [
       view,
@@ -51,7 +61,9 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
   const upload = page.getByLabel('Foto frontal', { exact: true });
   await expect(upload).toBeDisabled();
-  expect(requests.some((request) => /photoWorker|pose_landmarker|\.wasm/.test(request.url))).toBe(false);
+  expect(
+    requests.some((request) => /photoWorker|pose-detector|pose-landmark|\.wasm/.test(request.url)),
+  ).toBe(false);
   const photos = await testPhotos(page);
   await page.getByRole('checkbox', { name: /Autorizo el procesamiento/ }).check();
   await page.getByLabel(/Estatura de referencia/).fill('170');
@@ -64,8 +76,12 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(chest).toHaveValue('');
   await expect(chest).toHaveAccessibleDescription('Pendiente de confirmar');
 
+  const modelRequests = () => requests.filter(({ url }) => detectorGraph.test(url)).length;
+  const afterFront = modelRequests();
   await page.getByLabel(/Foto lateral/).setInputFiles(photos.side);
   await expect(page.getByText(/Foto lateral procesada/)).toBeVisible({ timeout: 50_000 });
+  expect(afterFront).toBeGreaterThan(0);
+  expect(modelRequests()).toBe(afterFront);
   const waist = page.getByLabel('Cintura (cm)', { exact: true });
   const hip = page.getByLabel('Cadera (cm)', { exact: true });
   await expect
@@ -163,6 +179,36 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(avatar).toHaveCount(0);
 });
 
+test('ajusta una foto de teléfono de 48 MP y más de 15 MB y abre HEIC', async ({ page }) => {
+  test.setTimeout(75_000);
+  await page.goto('/probador-virtual');
+  const { front } = await testPhotos(page, true);
+  // A landscape JPEG with orientation 6 models a phone recording a portrait without rotating
+  // the stored pixels. JPEG readers also ignore the padding after EOI that exercises the old limit.
+  const orientation = Buffer.from(
+    'ffe100224578696600004d4d002a00000008000101120003000000010006000000000000',
+    'hex',
+  );
+  const original = Buffer.concat([
+    front.buffer.subarray(0, 2),
+    orientation,
+    front.buffer.subarray(2),
+    Buffer.alloc(16 * 1024 * 1024),
+  ]);
+  await page.getByRole('button', { name: 'Probar con mi foto' }).click();
+  await page.getByRole('checkbox', { name: /Autorizo el procesamiento/ }).check();
+  const upload = page.getByLabel('Foto frontal', { exact: true });
+  await upload.setInputFiles({ ...front, buffer: original });
+  const figure = page.getByRole('img', { name: 'Recreación visual a partir de tu foto' });
+  await expect(figure).toBeVisible({ timeout: 25_000 });
+
+  const heic = await readFile(new URL('../fixtures/fitting-front.heic', import.meta.url));
+  await upload.setInputFiles({ name: 'foto-del-telefono.heic', mimeType: 'image/heic', buffer: heic });
+  await expect(page.getByText('Tu recreación está lista.')).toBeVisible({ timeout: 25_000 });
+  await expect(figure).toBeVisible();
+  await expect(page.locator('.photo-fitting [role=alert]')).toHaveCount(0);
+});
+
 test('reanuda la misma foto cuando el trabajador de análisis queda sin responder', async ({ page }) => {
   await page.addInitScript(() => {
     window.Worker = new Proxy(window.Worker, {
@@ -199,6 +245,12 @@ test.describe('navegador sin OffscreenCanvas', () => {
     test.setTimeout(75_000);
     await page.addInitScript(() => {
       Object.defineProperty(globalThis, 'OffscreenCanvas', { configurable: true, value: undefined });
+      const canvasContext = HTMLCanvasElement.prototype.getContext;
+      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+        value(this: HTMLCanvasElement, type: string, ...options: unknown[]) {
+          return type.includes('webgl') ? null : Reflect.apply(canvasContext, this, [type, ...options]);
+        },
+      });
     });
     await page.goto('/probador-virtual');
     const photos = await testPhotos(page);
@@ -212,28 +264,28 @@ test.describe('navegador sin OffscreenCanvas', () => {
       mimeType: 'image/jpeg',
       buffer: Buffer.from('formato inválido'),
     });
-    await expect(alert).toContainText('Elige una foto JPG, PNG o WebP');
-    await page.route('**/*.task', (route) => route.abort());
+    await expect(alert).toContainText('Elige una foto JPG, PNG, WebP');
+    await page.route(detectorGraph, (route) => route.abort());
     await upload.setInputFiles(photos.front);
     await expect(alert).toContainText('No pudimos procesar la foto en este navegador.');
-    await page.unroute('**/*.task');
+    await page.unroute(detectorGraph);
 
     await page.clock.install();
     let releaseModelRequest: () => void = () => {};
     const pausedModel = new Promise<void>((resolve) => {
       releaseModelRequest = resolve;
     });
-    await page.route('**/*.task', async (route) => {
+    await page.route(detectorGraph, async (route) => {
       await pausedModel;
       await route.abort().catch(() => {});
     });
-    const modelRequest = page.waitForRequest('**/*.task');
+    const modelRequest = page.waitForRequest(detectorGraph);
     await upload.setInputFiles(photos.front);
     await modelRequest;
     await page.clock.fastForward(45_001);
     await expect(alert).toContainText('El modelo del probador tardó demasiado en cargar.');
     releaseModelRequest();
-    await page.unroute('**/*.task');
+    await page.unroute(detectorGraph);
 
     await upload.setInputFiles(photos.cropped);
     await expect(alert).toContainText(/cuerpo completo|figura completa/, { timeout: 50_000 });

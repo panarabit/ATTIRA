@@ -2,7 +2,9 @@
 
 ## Método y límites
 
-MediaPipe Pose Landmarker Lite localiza puntos del cuerpo y segmenta la silueta. ATTIRA toma anchos a distintas alturas y reconstruye una figura frontal bidimensional en una postura neutra. Una estatura indicada por el cliente permite convertir proporciones en centímetros. Para pecho, cintura y cadera, la app combina el ancho frontal y la profundidad lateral con una sección elíptica aproximada. Si las dos vistas aportan evidencia insuficiente, el campo queda pendiente y el cliente puede llenarlo con una cinta. [Modelo de pose y licencia Apache 2.0](https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite)
+BlazePose Lite localiza puntos del cuerpo y segmenta la silueta con TensorFlow.js en WebAssembly sobre la CPU. ATTIRA toma anchos a distintas alturas y reconstruye una figura frontal bidimensional en una postura neutra. Una estatura indicada por el cliente permite convertir proporciones en centímetros. Para pecho, cintura y cadera, la app combina el ancho frontal y la profundidad lateral con una sección elíptica aproximada. Si las dos vistas aportan evidencia insuficiente, el campo queda pendiente y el cliente puede llenarlo con una cinta. [Documentación de BlazePose](https://github.com/tensorflow/tfjs-models/blob/master/pose-detection/src/blazepose_tfjs/README.md)
+
+El cliente puede elegir la foto original desde su galería. El probador ajusta el lado más largo a un máximo de 960 píxeles y acepta JPEG, PNG, WebP, AVIF y HEIC/HEIF. La memoria y los códecs del navegador determinan qué imágenes puede decodificar.
 
 La ropa holgada, el ángulo de la cámara, el cabello, el calzado y las oclusiones afectan la estimación. La vista de cada variante dibuja el corte y el color del catálogo y adapta el ancho o largo según las medidas de la prenda. Es una aproximación geométrica de la figura y la prenda. La caída real del tejido se comprueba en el showroom.
 
@@ -12,19 +14,19 @@ El cálculo de talla usa las medidas confirmadas y la tabla de la variante con l
 
 El permiso se solicita antes de abrir los archivos. El navegador decodifica cada imagen, aplica su orientación y la redibuja en un lienzo de píxeles sin EXIF, GPS ni nombre de archivo. El análisis ocurre en un trabajador local o en la propia página si el navegador no admite ese trabajador. El archivo, los píxeles y la máscara se descartan al completar o cancelar el proceso. Solo las proporciones y los campos de revisión quedan en memoria mientras está abierto el probador. Quitar las fotos, retirar el consentimiento, cambiar de perfil o salir del probador elimina esos datos de la sesión. El archivo original del cliente permanece en su dispositivo.
 
-El servidor recibe únicamente solicitudes de lectura para los recursos estáticos. Ningún proveedor recibe fotos, contornos o medidas de este proceso. La caché puede conservar el modelo y el código de análisis. La app fija la versión web 0.10.35 de MediaPipe, anterior a la incorporación de métricas de uso en el SDK web. El formulario manual conserva su autorización independiente para guardar el perfil. [Aviso de privacidad de MediaPipe](https://developers.google.com/edge/mediapipe/solutions/privacy)
+El servidor recibe únicamente solicitudes de lectura para los recursos estáticos. Ningún proveedor recibe fotos, contornos o medidas de este proceso. La caché puede conservar los modelos y el código de análisis. Al habilitar el selector, el trabajador puede preparar el modelo y reutilizarlo entre fotos. El formulario manual conserva su autorización independiente para guardar el perfil.
 
 ## Configuración
 
-Desde `attira-app`, ejecuta `npm ci` y `npm run dev`. El primer arranque o la primera compilación descargan la versión fija del modelo a `.photo-model/` y verifican su SHA-256. Los siguientes arranques reutilizan ese archivo. `npm run build` empaqueta el modelo y WebAssembly para servirlos desde el mismo dominio. El navegador necesita WebAssembly, decodificación de imágenes y WebGL 2. El modo manual está disponible en el mismo probador.
+Desde `attira-app`, ejecuta `npm ci` y `npm run dev`. El primer arranque o la primera compilación descargan versiones fijas de los modelos de detección y pose a `.photo-model/` y verifican sus SHA-256. Los siguientes arranques reutilizan esos archivos. `npm run build` empaqueta los modelos y WebAssembly para servirlos desde el mismo dominio. El navegador necesita WebAssembly y Canvas 2D. El análisis funciona sin WebGL. [Motor WebAssembly de TensorFlow.js](https://github.com/tensorflow/tfjs/tree/master/tfjs-backend-wasm)
 
-En Netlify y en `scripts/serve-demo.mjs` ya está configurado el permiso CSP de WebAssembly. En otro alojamiento, sirve `.wasm` como `application/wasm` y `.task` como `application/octet-stream`, permite `'wasm-unsafe-eval'` en `script-src` y limita `connect-src` al mismo origen. El probador funciona sin servidor de inferencia, cuenta ni clave API. [MediaPipe Pose Landmarker para web](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker?tab=Web)
+En Netlify y en `scripts/serve-demo.mjs` ya está configurado el permiso CSP de WebAssembly. En otro alojamiento, sirve `.wasm` como `application/wasm`, `.json` como `application/json` y `.bin` como `application/octet-stream`. Permite `'wasm-unsafe-eval'` en `script-src` y limita `connect-src` al mismo origen. El probador funciona sin servidor de inferencia, cuenta ni clave API.
 
 ## Pruebas del recorrido
 
 `npm run build` seguido de `npm run test:e2e -- tests/e2e/photo-fitting.spec.ts` ejecuta los recorridos del probador contra la compilación con la CSP de producción. El navegador usa un perfil móvil y corre el modelo real con una referencia ficticia de frente y de perfil. Las pruebas verifican consentimiento, procesamiento automático, revisión de medidas, cambio de talla y prenda, disponibilidad, retirada y recuperación ante formatos inválidos o encuadres incompletos.
 
-Si el trabajador se bloquea, el probador vuelve a intentar el análisis en la propia página con la misma foto. Si el intento también se interrumpe, el mensaje indica si falló al iniciar, leer la foto, cargar el modelo o analizar la figura. Las pruebas simulan un trabajador que deja de responder y una descarga del modelo que no termina.
+Si el trabajador se bloquea, el probador vuelve a intentar el análisis en la propia página con la misma foto. Si el intento también se interrumpe, el mensaje indica si falló al iniciar, leer la foto, cargar el modelo o analizar la figura. Las pruebas simulan un trabajador que deja de responder, el uso sin WebGL y una descarga del modelo que no termina. También procesan una foto de 48 megapíxeles de más de 15 MB y una copia HEIC de la referencia ficticia.
 
 La referencia ficticia de las pruebas se generó con ImageGen. [Referencia frontal y lateral](../tests/fixtures/fitting-poses.png)
 

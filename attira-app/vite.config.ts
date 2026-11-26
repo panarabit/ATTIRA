@@ -1,3 +1,17 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-export default defineConfig({ plugins: [react()] });
+export default defineConfig({
+  plugins: [react()],
+  worker: { format: 'es' },
+  // The photo worker loads lazily. Discover its dependencies before the first photo to avoid
+  // a Vite reload while the photo is being processed.
+  optimizeDeps: {
+    include: [
+      '@tensorflow-models/pose-detection',
+      '@tensorflow/tfjs-core',
+      '@tensorflow/tfjs-backend-wasm',
+      'image-size',
+      '@keeratita/heic-converter',
+    ],
+  },
+});

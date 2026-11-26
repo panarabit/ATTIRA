@@ -5,7 +5,7 @@ const files = (await readdir('dist/assets'))
   .filter(
     (file) =>
       /\.(css|js|woff2)$/.test(file) &&
-      !/^(photoWorker|photoOnPage|vision_wasm(?:_module)?_internal)-/.test(file),
+      !/^(photoWorker|photoOnPage|photoProcessing|heic-converter)-/.test(file),
   )
   .sort();
 const version = createHash('sha256')

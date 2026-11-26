@@ -12,7 +12,8 @@ import type {
   SidePhoto,
 } from './photoAnalysis';
 
-const photoFormats = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
+const photoFormats =
+  'image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif';
 type PhotoProgress = 'start' | PhotoStage;
 const analysisTimeout =
   'El análisis de la figura tardó demasiado. Vuelve a elegir la foto o continúa con medidas manuales.';
@@ -26,8 +27,8 @@ const stages: Record<PhotoProgress, { value: number; text: string; wait: number;
   read: {
     value: 2,
     text: 'Preparando la foto…',
-    wait: 15_000,
-    timeout: 'El navegador no terminó de leer la foto. Vuelve a elegirla o guarda una copia en JPG.',
+    wait: 45_000,
+    timeout: 'El navegador no terminó de leer la foto. Vuelve a elegirla desde tu dispositivo.',
   },
   load: {
     value: 3,
@@ -51,6 +52,7 @@ const stages: Record<PhotoProgress, { value: number; text: string; wait: number;
 const processingError =
   'No pudimos procesar la foto en este navegador. Inténtalo de nuevo o usa las medidas manuales.';
 type PhotoJob = { worker?: Worker; timeout?: number; controller: AbortController };
+const createWorker = () => new Worker(new URL('./photoWorker.ts', import.meta.url), { type: 'module' });
 
 function PhotoPicker({
   label,
@@ -110,20 +112,39 @@ export function PhotoFitting({
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const active = useRef<PhotoJob | undefined>(undefined);
-  const stop = useCallback(() => {
+  const idleWorker = useRef<Worker | undefined>(undefined);
+  const releaseIdle = useCallback(() => {
+    idleWorker.current?.terminate();
+    idleWorker.current = undefined;
+  }, []);
+  const stop = useCallback((keepWorker = false) => {
     const job = active.current;
     if (!job) return;
     active.current = undefined;
     window.clearTimeout(job.timeout);
-    job.worker?.terminate();
+    if (keepWorker && job.worker) {
+      job.worker.onmessage = null;
+      job.worker.onerror = null;
+      job.worker.onmessageerror = null;
+      idleWorker.current = job.worker;
+    } else {
+      job.worker?.terminate();
+    }
     job.controller.abort();
   }, []);
-  useEffect(() => stop, [stop]);
+  useEffect(
+    () => () => {
+      stop();
+      releaseIdle();
+    },
+    [stop, releaseIdle],
+  );
   const heightValid = validMeasures({ height: Number(height) });
   const [minHeight, maxHeight] = zoneLimits.height;
 
   function clear() {
     stop();
+    releaseIdle();
     onFront(undefined);
     setSide(undefined);
     onReview(undefined);
@@ -131,6 +152,20 @@ export function PhotoFitting({
     setStatus('');
     setError('');
     setHeight('');
+  }
+
+  function warmWorker() {
+    if (idleWorker.current || typeof OffscreenCanvas === 'undefined') return;
+    try {
+      const worker = createWorker();
+      idleWorker.current = worker;
+      worker.onerror = (event) => {
+        event.preventDefault();
+        if (idleWorker.current === worker) releaseIdle();
+      };
+    } catch {
+      // A later upload can use the same CPU model in the page.
+    }
   }
 
   function upload(view: PhotoView, file?: File) {
@@ -167,7 +202,7 @@ export function PhotoFitting({
         else void processOnPage();
         return;
       }
-      stop();
+      stop(true);
       setStage(undefined);
       onReview(undefined);
       if (data.observation.view === 'front') {
@@ -202,7 +237,8 @@ export function PhotoFitting({
       return;
     }
     try {
-      const worker = new Worker(new URL('./photoWorker.ts', import.meta.url), { type: 'module' });
+      const worker = idleWorker.current ?? createWorker();
+      idleWorker.current = undefined;
       job.worker = worker;
       advance('start');
       worker.onmessage = ({ data }: MessageEvent<PhotoResponse>) => {
@@ -229,7 +265,9 @@ export function PhotoFitting({
           Ponte de frente, con buena luz y ropa ceñida. Deja visibles la cabeza y los pies y separa un
           poco los brazos del torso.
         </p>
-        <p className="small muted">JPG, PNG o WebP · hasta 15 MB por foto.</p>
+        <p className="small muted">
+          Usa la foto original. El probador ajusta la resolución automáticamente.
+        </p>
       </div>
       <label className="checkbox">
         <input
@@ -238,7 +276,8 @@ export function PhotoFitting({
           onChange={(event) => {
             const checked = event.currentTarget.checked;
             setConsent(checked);
-            if (!checked) clear();
+            if (checked) warmWorker();
+            else clear();
           }}
         />
         <span>

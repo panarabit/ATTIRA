@@ -16,7 +16,8 @@ const mime = new Map([
   ['.webp', 'image/webp'],
   ['.woff2', 'font/woff2'],
   ['.wasm', 'application/wasm'],
-  ['.task', 'application/octet-stream'],
+  ['.json', 'application/json'],
+  ['.bin', 'application/octet-stream'],
   ['.webmanifest', 'application/manifest+json'],
 ]);
 const missing = (response, status = 404) =>
