@@ -101,3 +101,26 @@ export async function preparePhotoImage(
     if (canvas) canvas.width = canvas.height = 0;
   }
 }
+
+export async function encodePhotoPortrait(
+  image: ImageData,
+  createCanvas: (width: number, height: number) => Canvas,
+): Promise<Blob> {
+  const canvas = createCanvas(image.width, image.height);
+  try {
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Canvas 2D unavailable');
+    context.putImageData(image, 0, 0);
+    if ('convertToBlob' in canvas)
+      return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('JPEG unavailable'))),
+        'image/jpeg',
+        0.92,
+      );
+    });
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}

@@ -65,12 +65,22 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
     requests.some((request) => /photoWorker|pose-detector|pose-landmark|\.wasm/.test(request.url)),
   ).toBe(false);
   const photos = await testPhotos(page);
-  await page.getByRole('checkbox', { name: /Autorizo el procesamiento/ }).check();
+  const renders: { photo: string; productId: string }[] = [];
+  await page.route('**/api/try-on', async (route) => {
+    const render = route.request().postDataJSON();
+    renders.push(render);
+    await route.fulfill({
+      contentType: 'image/jpeg',
+      body: render.productId === 'midi-azul' ? photos.side.buffer : photos.front.buffer,
+    });
+  });
+  await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
   await page.getByLabel(/Estatura de referencia/).fill('170');
   await upload.setInputFiles(photos.front);
   await expect(page.getByRole('progressbar')).toBeVisible();
-  const avatar = page.getByRole('img', { name: 'Recreación visual a partir de tu foto' });
+  const avatar = page.locator('.try-on-photo');
   await expect(avatar).toBeVisible({ timeout: 50_000 });
+  await expect(avatar).toHaveAccessibleName('Tu foto con Vestido Iris');
   await expect(page.getByLabel('Hombros (cm)', { exact: true })).toHaveValue(/^\d+$/);
   const chest = page.getByLabel('Pecho o busto (cm)', { exact: true });
   await expect(chest).toHaveValue('');
@@ -111,28 +121,21 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(recommendation).toContainText('Talla orientativa M');
   await expect(evidence).toContainText('Tú 103 cm · Prenda 94 cm');
 
-  const body = avatar.locator('[data-figure="photo"] path').last();
-  const outline = await body.getAttribute('d');
-  const original = await avatar
-    .locator('[data-variant="vestido-iris-s"] path')
-    .first()
-    .getAttribute('d');
+  const original = await avatar.getAttribute('src');
   const product = page.getByRole('combobox', { name: 'Prenda o accesorio', exact: true });
   const variant = page.getByRole('combobox', { name: 'Talla', exact: true });
   await page.getByRole('combobox', { name: 'Categoría', exact: true }).selectOption('Mujer');
   await expect(product.locator('option[value="esmoquin-medianoche"]')).toHaveCount(0);
-  await expect(product.locator('option[value="vestido-olivo"]')).toHaveCount(0);
+  await expect(product.locator('option[value="vestido-olivo"]')).toHaveCount(1);
   await product.selectOption('midi-azul');
   await variant.selectOption('midi-azul-s');
-  const blue = avatar.locator('[data-variant="midi-azul-s"] path').first();
-  await expect(blue).not.toHaveAttribute('d', original!);
-  const blueSmall = await blue.getAttribute('d');
+  await expect(avatar).toHaveAccessibleName('Tu foto con Midi Azul');
+  await expect(avatar).not.toHaveAttribute('src', original!);
+  const blueSmall = await avatar.getAttribute('src');
   await variant.selectOption('midi-azul-l');
-  await expect(avatar.locator('[data-variant="midi-azul-l"] path').first()).not.toHaveAttribute(
-    'd',
-    blueSmall!,
-  );
-  await expect(body).toHaveAttribute('d', outline!);
+  await expect(avatar).toHaveAttribute('src', blueSmall!);
+  expect(renders.map(({ productId }) => productId)).toEqual(['vestido-iris', 'midi-azul']);
+  expect(renders[0]?.photo).toBe(renders[1]?.photo);
 
   await page.getByRole('combobox', { name: 'Filtrar por talla' }).selectOption('S');
   await expect(variant.locator('option')).toHaveCount(1);
@@ -145,7 +148,7 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await page.getByRole('combobox', { name: 'Modalidad', exact: true }).selectOption('buy');
   await expect(stock).toContainText('1 unidad disponible · Compra');
   await expect(page.getByRole('button', { name: 'Añadir al look' })).toBeEnabled();
-  await expect(avatar.locator('[data-variant="vestido-iris-s"]')).toBeVisible();
+  await expect(avatar).toHaveAccessibleName('Tu foto con Vestido Iris');
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -160,7 +163,8 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
       .filter(({ url }) => url.startsWith('http'))
       .every(
         ({ url, method, body }) =>
-          new URL(url).origin === new URL(page.url()).origin && method === 'GET' && body === null,
+          new URL(url).origin === new URL(page.url()).origin &&
+          ((method === 'GET' && body === null) || (method === 'POST' && url.endsWith('/api/try-on'))),
       ),
   ).toBe(true);
   expect(
@@ -196,15 +200,17 @@ test('ajusta una foto de teléfono de 48 MP y más de 15 MB y abre HEIC', async 
     Buffer.alloc(16 * 1024 * 1024),
   ]);
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
-  await page.getByRole('checkbox', { name: /Autorizo el procesamiento/ }).check();
+  await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
   const upload = page.getByLabel('Foto frontal', { exact: true });
   await upload.setInputFiles({ ...front, buffer: original });
-  const figure = page.getByRole('img', { name: 'Recreación visual a partir de tu foto' });
+  const figure = page.getByRole('img', { name: 'Tu foto original' });
   await expect(figure).toBeVisible({ timeout: 25_000 });
 
   const heic = await readFile(new URL('../fixtures/fitting-front.heic', import.meta.url));
   await upload.setInputFiles({ name: 'foto-del-telefono.heic', mimeType: 'image/heic', buffer: heic });
-  await expect(page.getByText('Tu recreación está lista.')).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText('Foto frontal lista. Elige una prenda para probártela.')).toBeVisible({
+    timeout: 25_000,
+  });
   await expect(figure).toBeVisible();
   await expect(page.locator('.photo-fitting [role=alert]')).toHaveCount(0);
 });
@@ -223,7 +229,7 @@ test('reanuda la misma foto cuando el trabajador de análisis queda sin responde
   await page.goto('/probador-virtual');
   const photos = await testPhotos(page);
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
-  await page.getByRole('checkbox', { name: /Autorizo el procesamiento/ }).check();
+  await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
   await page.clock.install();
   const chooser = page.waitForEvent('filechooser');
   await expect(page.getByText('Elegir foto', { exact: true })).toBeVisible();
@@ -231,7 +237,7 @@ test('reanuda la misma foto cuando el trabajador de análisis queda sin responde
   await (await chooser).setFiles(photos.front);
   await expect(page.getByText('Iniciando el análisis…')).toBeVisible();
   await page.clock.fastForward(8_001);
-  await expect(page.getByRole('img', { name: 'Recreación visual a partir de tu foto' })).toBeVisible({
+  await expect(page.getByRole('img', { name: 'Tu foto original' })).toBeVisible({
     timeout: 20_000,
   });
   await expect(page.getByText('Cambiar foto', { exact: true })).toBeVisible();
@@ -255,7 +261,7 @@ test.describe('navegador sin OffscreenCanvas', () => {
     await page.goto('/probador-virtual');
     const photos = await testPhotos(page);
     await page.getByRole('button', { name: 'Probar con mi foto' }).click();
-    const consent = page.getByRole('checkbox', { name: /Autorizo el procesamiento/ });
+    const consent = page.getByRole('checkbox', { name: /Autorizo el análisis/ });
     await consent.check();
     const upload = page.getByLabel('Foto frontal', { exact: true });
     const alert = page.getByRole('alert');
@@ -290,7 +296,7 @@ test.describe('navegador sin OffscreenCanvas', () => {
     await upload.setInputFiles(photos.cropped);
     await expect(alert).toContainText(/cuerpo completo|figura completa/, { timeout: 50_000 });
     await upload.setInputFiles(photos.front);
-    const avatar = page.getByRole('img', { name: 'Recreación visual a partir de tu foto' });
+    const avatar = page.getByRole('img', { name: 'Tu foto original' });
     await expect(avatar).toBeVisible({ timeout: 50_000 });
     await expect(page.getByLabel('Hombros (cm)', { exact: true })).toHaveValue('');
     await consent.uncheck();

@@ -1,4 +1,4 @@
-import { preparePhotoImage } from './photoImage';
+import { encodePhotoPortrait, preparePhotoImage } from './photoImage';
 import { observePose, preparePose } from './photoPose';
 import type { PhotoRequest, PhotoStage } from './photoAnalysis';
 
@@ -34,5 +34,16 @@ export async function processPhoto(
   // Let the page paint before running inference if a worker is unavailable.
   if (signal) await new Promise<void>((resolve) => setTimeout(resolve, 0));
   signal?.throwIfAborted();
-  return observePose(detector, image, request, () => onStage('trace'), signal);
+  const { observation, marks } = await observePose(
+    detector,
+    image,
+    request,
+    () => onStage('trace'),
+    signal,
+  );
+  if (observation.view === 'front' && marks) {
+    signal?.throwIfAborted();
+    observation.portrait = { image: await encodePhotoPortrait(image, createCanvas), marks };
+  }
+  return observation;
 }

@@ -17,8 +17,8 @@ import { owns, uniqueId } from '../../domain/operations';
 import type { Body, Cut, Line, Mode, Product } from '../../domain/types';
 import { Avatar } from './Avatar';
 import { MeasuresForm } from './Measures';
-import { PhotoAvatar } from './PhotoAvatar';
 import { PhotoFitting } from './PhotoFitting';
+import { PhotographicPreview } from './PhotographicPreview';
 import { FittingReport } from './FittingReport';
 import { fittingCatalog, fittingStock, fittingVariant } from './fittingInventory';
 import type { FrontPhoto } from './photoAnalysis';
@@ -118,12 +118,7 @@ function FittingSession() {
   const units = option?.units ?? 0;
   const activeLine: Line | undefined =
     current && variant ? { productId: current.id, variantId: variant.id, mode } : undefined;
-  const previewLines = front && activeLine ? addToLook(products, lines, activeLine) : lines;
-  const previewItems = previewLines.flatMap((line) => {
-    const product = products.find((item) => item.id === line.productId);
-    const variant = product?.variants.find((item) => item.id === line.variantId);
-    return product && variant ? [{ product, variant }] : [];
-  });
+  const previewProducts = lines.flatMap((line) => products.filter((item) => item.id === line.productId));
   const compareLook = customer.looks.find((x) => x.id === compare);
   const change = (next: Line) => setLines((items) => addToLook(products, items, next));
   function selectProduct(id: string) {
@@ -143,7 +138,9 @@ function FittingSession() {
   const locationParams = new URLSearchParams({ look: encodeLines(lines), date });
   const stock = fittingStock(state, date);
   const allAvailable = lines.every((line) => stock(line) > 0);
-  const options = catalog.filter(({ product, available }) => available || product.id === current?.id);
+  const options = withPhoto
+    ? catalog
+    : catalog.filter(({ product, available }) => available || product.id === current?.id);
   const sizes = [
     ...new Set(
       products.flatMap((product) =>
@@ -159,7 +156,7 @@ function FittingSession() {
       <PageHeading
         eyebrow="ATTIRA VIRTUAL FITTING"
         title="Probador virtual"
-        summary="Prueba prendas sobre una recreación de tu figura o un avatar ajustado a tus medidas."
+        summary="Prueba prendas sobre tu propia foto o usa un avatar ajustado a tus medidas."
       />
       <div className="fitting-method" role="group" aria-label="Método del probador">
         <button
@@ -234,10 +231,10 @@ function FittingSession() {
         >
           {withPhoto ? (
             <>
-              <p className="eyebrow">APROXIMACIÓN VISUAL</p>
-              {front ? (
+              <p className="eyebrow">PROBADOR FOTOGRÁFICO</p>
+              {front?.portrait ? (
                 <>
-                  <PhotoAvatar figure={front.figure} items={previewItems} body={body} />
+                  <PhotographicPreview portrait={front.portrait} product={current} />
                   {current && variant && (
                     <div className="fitting-preview-product">
                       {current.image && <ProductImage product={current} />}
@@ -255,19 +252,13 @@ function FittingSession() {
                   <p>Comprueba el ajuste y la caída de la prenda en el showroom.</p>
                 </>
               ) : (
-                <p>Tu recreación aparecerá aquí cuando se procese la foto frontal.</p>
+                <p>Adjunta una foto frontal para probar las prendas del catálogo.</p>
               )}
             </>
           ) : (
             <>
               <p className="eyebrow">VISTA ILUSTRATIVA</p>
-              <Avatar
-                body={body}
-                products={previewItems.map(({ product }) => product)}
-                shape={shape}
-                tint={tint}
-                skin={skin}
-              />
+              <Avatar body={body} products={previewProducts} shape={shape} tint={tint} skin={skin} />
               <p>Guía visual estilizada. Verifica el ajuste y la caída de la prenda en el showroom.</p>
             </>
           )}

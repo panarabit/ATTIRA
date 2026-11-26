@@ -7,25 +7,19 @@ const torsoZones = ['chest', 'waist', 'hip'] as const;
 type TorsoZone = (typeof torsoZones)[number];
 type Widths = Partial<Record<TorsoZone, number>>;
 
-// All the figure coordinates are fractions of the visible head-to-floor height.
-export type FigureBand = { at: number; width: number };
-export type PhotoFigure = {
-  head: FigureBand;
-  shoulder: FigureBand;
-  chest: FigureBand;
-  waist: FigureBand;
-  hip: FigureBand;
-  knee: FigureBand;
-  ankle: number;
-  upperArm: number;
-  lowerArm: number;
-};
 export type FrontPhoto = {
   view: 'front';
-  figure: PhotoFigure;
   widths: Widths;
   shoulderSpan: number;
   armLength?: number;
+  portrait?: { image: Blob; marks: PhotoMarks };
+};
+export type PhotoMarks = {
+  preserveAbove: number;
+  shoulderWidth: number;
+  neck: Point;
+  ears: Point[];
+  wrists: Point[];
 };
 export type SidePhoto = { view: 'side'; depths: Widths };
 export type PhotoObservation = FrontPhoto | SidePhoto;
@@ -232,14 +226,6 @@ export function analyzePhoto(
     return { view, depths: widths };
   }
 
-  const widthBetweenHips = Math.abs(left!.hip.x - right!.hip.x) * units;
-  const headWidth = observedWidth(mask, nose, span, 0.07, 0.16);
-  const kneeWidth = median(
-    [left!.knee, right!.knee].flatMap((point) => {
-      const width = observedWidth(mask, point, span, 0.035, 0.16);
-      return width === undefined ? [] : [width];
-    }),
-  );
   const length = (a: Point, b: Point) => Math.hypot((b.x - a.x) * units, (b.y - a.y) / span);
   const upperArm = median(arms.map(({ shoulder, elbow }) => length(shoulder, elbow)));
   const lowerArm = median(arms.map(({ elbow, wrist }) => length(elbow, wrist)));
@@ -248,17 +234,6 @@ export function analyzePhoto(
     widths,
     shoulderSpan,
     armLength: upperArm !== undefined && lowerArm !== undefined ? upperArm + lowerArm : undefined,
-    figure: {
-      head: { at: at(nose.y) * 1.6, width: headWidth ?? shoulderSpan * 0.39 },
-      shoulder: { at: at(shoulder.y), width: shoulderSpan },
-      chest: { at: at(torso.chest.y), width: widths.chest ?? shoulderSpan * 0.84 },
-      waist: { at: at(torso.waist.y), width: widths.waist ?? widthBetweenHips * 1.07 },
-      hip: { at: at(torso.hip.y), width: widths.hip ?? widthBetweenHips * 1.4 },
-      knee: { at: at(knee.y), width: kneeWidth ?? widthBetweenHips * 0.45 },
-      ankle: at(ankle.y),
-      upperArm: upperArm ?? (at(hip.y) - at(shoulder.y)) * 0.54,
-      lowerArm: lowerArm ?? (at(hip.y) - at(shoulder.y)) * 0.45,
-    },
   };
 }
 

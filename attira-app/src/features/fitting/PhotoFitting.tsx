@@ -209,7 +209,7 @@ export function PhotoFitting({
         onFront(data.observation);
         setSide(undefined);
         setRevision((previous) => previous + 1);
-        setStatus('Tu recreación está lista.');
+        setStatus('Foto frontal lista. Elige una prenda para probártela.');
       } else {
         setSide(data.observation);
         setStatus('Foto lateral procesada. Revisa los contornos estimados.');
@@ -281,8 +281,8 @@ export function PhotoFitting({
           }}
         />
         <span>
-          Autorizo el procesamiento de mis fotos en este dispositivo. Se descartan al terminar el
-          análisis.
+          Autorizo el análisis de mis fotos en este dispositivo y la generación local de las pruebas de
+          ropa. Las fotos se borran de la sesión al quitarlas o salir del probador.
         </span>
       </label>
       <PhotoPicker
@@ -362,7 +362,7 @@ export function PhotoFitting({
       {front && (
         <>
           <a className="text-link fitting-preview-link" href="#vista-probador">
-            Ver mi recreación
+            Ver la vista previa
           </a>
           <PhotoMeasuresForm
             key={revision}

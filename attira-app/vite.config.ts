@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { photographicTryOn } from './scripts/tryOnServer';
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), photographicTryOn()],
+  server: { watch: { ignored: ['**/.tryon/**'] } },
   worker: { format: 'es' },
   // The photo worker loads lazily. Discover its dependencies before the first photo to avoid
   // a Vite reload while the photo is being processed.

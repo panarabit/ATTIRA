@@ -7,17 +7,6 @@ const front: FrontPhoto = {
   shoulderSpan: 0.225,
   armLength: 0.31,
   widths: { chest: 0.2, waist: 0.17, hip: 0.22 },
-  figure: {
-    head: { at: 0.13, width: 0.09 },
-    shoulder: { at: 0.18, width: 0.225 },
-    chest: { at: 0.28, width: 0.2 },
-    waist: { at: 0.42, width: 0.17 },
-    hip: { at: 0.49, width: 0.22 },
-    knee: { at: 0.75, width: 0.08 },
-    ankle: 0.96,
-    upperArm: 0.17,
-    lowerArm: 0.14,
-  },
 };
 
 describe('estimación local de medidas', () => {

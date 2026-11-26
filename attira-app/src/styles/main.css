@@ -1239,6 +1239,19 @@
     object-fit: cover;
     border-radius: 2px;
   }
+  .photographic-try-on {
+    display: grid;
+    gap: 8px;
+    margin: 13px 0;
+  }
+  .try-on-photo {
+    display: block;
+    width: 100%;
+    max-height: 620px;
+    object-fit: contain;
+    background: var(--ivory);
+    border-radius: 3px;
+  }
   .fitting-preview-product small {
     display: block;
     color: var(--muted);

@@ -99,9 +99,9 @@ export default function Info() {
             activas la opción de compartir.
           </p>
           <p>
-            El probador analiza las fotos en tu dispositivo y descarta sus píxeles y metadatos al
-            terminar. La figura y las medidas de esa sesión se eliminan al quitar las fotos o salir del
-            probador. Este proceso se realiza sin transferencias a servidores.
+            El probador quita los metadatos y conserva una copia temporal de la foto frontal en la
+            sesión. ATTIRA genera las pruebas de ropa en esta computadora. La foto, las vistas y
+            las medidas de la sesión se eliminan al quitar la foto o salir del probador.
           </p>
           <p>
             Los demás registros se guardan en este navegador. El modo demostración funciona sin
