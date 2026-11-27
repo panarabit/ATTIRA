@@ -1132,8 +1132,7 @@ function addTailoredLapels(
   }
 }
 
-// Sculpted 3D hair with real recomputed vertex normals (crown volume, side part, combed strand grooves,
-// natural hairline behind & above the ear with zero notches, and nested twisted chignon on female base).
+// Sculpt the scalp and recompute normals so the crown, part and combed grooves respond to lighting.
 let hairNormCapacity = 0;
 let scratchHairNormals = new Float32Array(0);
 let scratchHairDisplaced = new Float32Array(0);
@@ -1144,7 +1143,6 @@ function addSculptedHair(
   bodyNormals: Float32Array,
   d: MannequinDimensions,
   baseHeight: number,
-  detail: DetailLevel,
 ) {
   const totalVerts = model.arms.length;
   if (totalVerts > hairNormCapacity) {
@@ -1174,8 +1172,8 @@ function addSculptedHair(
     const zProg = smoothstep(-5.8, 8.6, z);
 
     if (d.soft) {
-      // Female: low covered nape (0.890) -> full coverage behind ear -> neat arch right over ear -> parted forehead
-      const baseCurve = mix(0.89, 0.952, zProg ** 0.92);
+      // Extend the bob behind the ears and taper it at the nape.
+      const baseCurve = mix(0.873, 0.952, zProg ** 0.72);
       const sideLat = smoothstep(5.8, 7.2, absX);
       // Lift ONLY directly over the anatomical ear [z = -0.8..+1.8], NEVER behind the ear!
       const overEar = sideLat * Math.exp(-(((z - earCenterZ) / earHalfWidthZ) ** 2)) * 0.022;
@@ -1197,20 +1195,21 @@ function addSculptedHair(
     const edgeRamp = smoothstep(0, 0.024, dVal);
     if (d.soft) {
       const crownLift = smoothstep(0.935, 0.985, y) * 1.18 + smoothstep(0.905, 0.955, y) * 0.52;
-      const backGather = smoothstep(-1.0, -6.2, z) * smoothstep(0.892, 0.935, y) * 0.58;
+      const behindEar = 1 - smoothstep(-5.6, -1.1, z);
+      const backVolume = behindEar * (1 - smoothstep(0.918, 0.972, y)) * 1.15;
       // Defined side-part groove at x = -2.35 cm on upper/front crown
       const partLineX = -2.35 + (0.985 - y) * 0.65;
       const partMask = smoothstep(0.946, 0.968, y) * smoothstep(-3.0, 2.5, z);
       const partGroove = -0.62 * Math.exp(-(((x - partLineX) / 0.52) ** 2)) * partMask;
       const sweepSwell = 0.34 * Math.exp(-(((x - (partLineX + 2.4)) / 2.6) ** 2)) * partMask;
-      // Combed hair-lock ridges flowing toward the back chignon
+      // Follow the sweep of the side part into the back of the bob.
       const angleAround = Math.atan2(x - partLineX * 0.4, z + 3.5);
       const strands =
         (0.11 * Math.sin(angleAround * 18 + y * 14) + 0.05 * Math.sin(angleAround * 37 - z * 0.8)) *
         smoothstep(0.008, 0.03, dVal);
       return (
         0.08 +
-        edgeRamp * Math.max(0.22, 0.38 + crownLift + backGather + partGroove + sweepSwell + strands)
+        edgeRamp * Math.max(0.22, 0.38 + crownLift + backVolume + partGroove + sweepSwell + strands)
       );
     }
 
@@ -1302,7 +1301,7 @@ function addSculptedHair(
           const pOff = polyCount * 6;
           poly[pOff] = displaced[f3]!;
           poly[pOff + 1] = displaced[f3 + 1]!;
-          poly[pOff + 2] = displaced[f3] === undefined ? 0 : displaced[f3 + 2]!;
+          poly[pOff + 2] = displaced[f3 + 2]!;
           poly[pOff + 3] = hairNormals[f3]!;
           poly[pOff + 4] = hairNormals[f3 + 1]!;
           poly[pOff + 5] = hairNormals[f3 + 2]!;
@@ -1343,11 +1342,6 @@ function addSculptedHair(
     surface.setAttribute('position', new BufferAttribute(outPos.subarray(0, outCursor), 3));
     surface.setAttribute('normal', new BufferAttribute(outNorm.subarray(0, outCursor), 3));
     add(group, surface, hairMat);
-  }
-
-  // Female hair: sleek tucked-behind-the-ears salon bob (ears & neck 100% clear, zero floating bun!)
-  if (d.soft) {
-    addFemaleTuckedBob(group, model, baseHeight, hairMat, detail);
   }
 }
 
@@ -1989,7 +1983,7 @@ export function buildMannequin(
     measuredSkirt,
   );
   addEyes(group, model, detail);
-  addSculptedHair(group, model, sharedNormals, d, baseHeight, detail);
+  addSculptedHair(group, model, sharedNormals, d, baseHeight);
 
   const chestEase = costumeEase(top, 'chest', d.chest, 4);
   const waistEase = costumeEase(top, 'waist', d.waist, 5);
