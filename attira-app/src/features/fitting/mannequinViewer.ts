@@ -6,6 +6,7 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  InstancedMesh,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -21,6 +22,7 @@ function disposeGroup(group: Group) {
   const materials = new Set<Mesh['material']>();
   group.traverse((object) => {
     if (!(object instanceof Mesh)) return;
+    if (object instanceof InstancedMesh) object.dispose();
     object.geometry.dispose();
     materials.add(object.material);
   });
@@ -64,7 +66,7 @@ export async function createMannequinViewer(
   if (!context) return;
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+  renderer.setPixelRatio(Math.min(2.5, Math.max(1.5, window.devicePixelRatio)));
   const scene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 850);
   scene.add(new HemisphereLight('#fff1df', '#8e6c61', 1.82));

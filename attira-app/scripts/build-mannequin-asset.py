@@ -28,8 +28,7 @@ def parse_mesh():
             group = line[2:]
         elif line.startswith("f ") and group in PARTS:
             face = [int(value.split("/")[0]) - 1 for value in line.split()[1:]]
-            for i in range(1, len(face) - 1):
-                faces[group].extend((face[0], face[i], face[i + 1]))
+            faces[group].append(face)
     return np.array(vertices), faces
 
 
@@ -94,21 +93,76 @@ def bake(base, rig, weights, gender, body_ids, forearm_mix=1):
     return posed, arm
 
 
+def subdivide(faces, source):
+    """One Catmull–Clark pass on the original quads, including the arm weights."""
+    used = sorted({vertex for face in faces for vertex in face})
+    vertices = source[used]
+    local = {vertex: index for index, vertex in enumerate(used)}
+    polygons = [[local[vertex] for vertex in face] for face in faces]
+    centers = np.array([vertices[face].mean(axis=0) for face in polygons])
+    edges, nearby_faces, neighbors = defaultdict(list), defaultdict(list), defaultdict(set)
+    for face_index, face in enumerate(polygons):
+        for a, b in zip(face, face[1:] + face[:1]):
+            edges[tuple(sorted((a, b)))].append(face_index)
+            nearby_faces[a].append(face_index)
+            neighbors[a].add(b)
+            neighbors[b].add(a)
+    boundary = defaultdict(list)
+    edge_points, edge_indices = [], {}
+    for (a, b), memberships in edges.items():
+        mean = (vertices[a] + vertices[b]) / 2
+        if len(memberships) == 2:
+            mean = (vertices[a] + vertices[b] + centers[memberships].sum(axis=0)) / 4
+        else:
+            boundary[a].append(b)
+            boundary[b].append(a)
+        edge_indices[(a, b)] = len(vertices) + len(edge_points)
+        edge_points.append(mean)
+    smoothed = vertices.copy()
+    for index, point in enumerate(vertices):
+        if len(boundary[index]) == 2:
+            smoothed[index] = (6 * point + vertices[boundary[index]].sum(axis=0)) / 8
+        elif not boundary[index]:
+            count = len(neighbors[index])
+            faces_mean = centers[nearby_faces[index]].mean(axis=0)
+            edges_mean = (point + vertices[sorted(neighbors[index])].mean(axis=0)) / 2
+            smoothed[index] = (faces_mean + 2 * edges_mean + (count - 3) * point) / count
+    triangles = []
+    for face_index, face in enumerate(polygons):
+        center = len(vertices) + len(edge_points) + face_index
+        for index, vertex in enumerate(face):
+            forward = edge_indices[tuple(sorted((vertex, face[(index + 1) % len(face)])))]
+            backward = edge_indices[tuple(sorted((vertex, face[index - 1])))]
+            triangles.extend((vertex, forward, center, vertex, center, backward))
+    return np.vstack((smoothed, edge_points, centers)), np.array(triangles, dtype=np.uint32)
+
+
 def main():
     base, faces = parse_mesh()
     rig = json.loads(download("rigs/default.mhskel"))
     weights = json.loads(download("rigs/default_weights.mhw"))["weights"]
-    used = sorted(set().union(*faces.values()))
-    index = {original: compact for compact, original in enumerate(used)}
-    bodies, masks = zip(*(bake(base, rig, weights, gender, list(set(faces["body"]))) for gender in ("female", "male")))
-    payload = bytearray(struct.pack("<5I", len(used), *(len(faces[name]) for name in PARTS)))
-    for body in bodies:
-        payload.extend(np.asarray(body[used], dtype="<f4").tobytes())
-    payload.extend(np.asarray(masks[0][used], dtype="<f4").tobytes())
+    body_ids = sorted({vertex for face in faces["body"] for vertex in face})
+    bodies, masks = zip(*(bake(base, rig, weights, gender, body_ids) for gender in ("female", "male")))
+    source = np.column_stack((bodies[0], bodies[1], masks[0]))
+    parts, indices, offset = [], [], 0
     for part in PARTS:
-        payload.extend(np.asarray([index[i] for i in faces[part]], dtype="<u2").tobytes())
+        refined, triangles = subdivide(faces[part], source)
+        parts.append(refined)
+        indices.append(triangles + offset)
+        offset += len(refined)
+    data = np.vstack(parts)
+    for column, height in ((1, 166), (4, 178)):
+        floor = parts[0][:, column].min()
+        ceiling = parts[0][:, column].max()
+        data[:, column] = (data[:, column] - floor) * (height / (ceiling - floor))
+    payload = bytearray(struct.pack("<5I", len(data), *(len(part) for part in indices)))
+    for start, end in ((0, 3), (3, 6), (6, 7)):
+        payload.extend(np.asarray(data[:, start:end], dtype="<f4").tobytes())
+    index_dtype = "<u2" if len(data) <= 65536 else "<u4"
+    for part in indices:
+        payload.extend(np.asarray(part, dtype=index_dtype).tobytes())
     OUTPUT.write_bytes(payload)
-    print(f"{OUTPUT.name}: {len(used)} vertices, {len(payload)} bytes")
+    print(f"{OUTPUT.name}: {len(data)} vertices, {sum(len(part) for part in indices) // 3} triangles, {len(payload)} bytes")
 
 
 if __name__ == "__main__":

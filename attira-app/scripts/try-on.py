@@ -1,12 +1,14 @@
-"""Local ATTIRA try-on worker. One JSON request and one JSON response per line."""
+"""Local ATTIRA try-on worker with JSON-line progress and one result per request."""
 from base64 import b64decode, b64encode
 from contextlib import redirect_stdout
 from io import BytesIO
+from importlib import import_module
 import json
 import os
 from pathlib import Path
 import sys
 import traceback
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
@@ -20,6 +22,7 @@ CATEGORIES = {
     "blazer": ("tops",),
     "shirt": ("tops",),
     "trousers": ("bottoms",),
+    "skirt": ("bottoms",),
 }
 pipeline = None
 
@@ -30,16 +33,30 @@ def model():
         import torch
         from fashn_vton import TryOnPipeline
         from fashn_vton.pipeline import DWposeDetector, FashnHumanParser
+        engine = import_module("fashn_vton.pipeline")
 
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA is unavailable")
 
         class DesktopPipeline(TryOnPipeline):
+            progress = None
+
             def _setup_pose_model(self):
                 self.pose_model = DWposeDetector(checkpoints_dir=str(WEIGHTS / "dwpose"), device="cpu")
 
             def _setup_hp_model(self):
                 self.hp_model = FashnHumanParser(model_id=str(WEIGHTS / "parser"), device="cpu")
+
+            def _sample(self, **kwargs):
+                def observed_steps(steps, total, **_):
+                    for index, step in enumerate(steps, 1):
+                        yield step
+                        if self.progress:
+                            self.progress(index, total)
+
+                # The desktop worker handles one request at a time.
+                with patch.object(engine, "tqdm", observed_steps):
+                    return super()._sample(**kwargs)
 
         pipeline = DesktopPipeline(weights_dir=str(WEIGHTS), device="cuda")
         torch.cuda.empty_cache()
@@ -95,31 +112,77 @@ def apply_accessory(person, garment, cut, marks):
     return output
 
 
-def render(job):
+def load_garment(asset):
+    with Image.open(ROOT / "public" / asset.lstrip("/")) as source:
+        if asset.startswith("/images/catalog/"):
+            cutout = source.convert("RGBA")
+            image = Image.new("RGB", cutout.size, "#eeeeee")
+            image.paste(cutout, (0, 0), cutout)
+            return image, "flat-lay"
+        return source.convert("RGB"), "model"
+
+
+def keep_companion(original, dressed, waist, category):
+    fitted = dressed.resize(original.size, Image.Resampling.LANCZOS)
+    height = original.height
+    edge = height * (waist if category == "bottoms" else waist + 0.07)
+    transition = max(4, round(height * 0.019))
+    sign = 1 if category == "bottoms" else -1
+    mask = Image.new("L", (1, height))
+    mask.putdata([max(0, min(255, round(128 + sign * (y - edge) * 255 / transition)))
+                  for y in range(height)])
+    return Image.composite(fitted, original, mask.resize(original.size))
+
+
+def render(job, report):
     with Image.open(BytesIO(b64decode(job["photo"], validate=True)), formats=["JPEG"]) as source:
         person = source.convert("RGB")
-    with Image.open(ROOT / "public" / job["asset"].lstrip("/")) as source:
-        garment = source.convert("RGB")
-    cut = job["cut"]
-    if cut in ACCESSORIES:
-        output = apply_accessory(person, garment, cut, job["marks"])
+    items = job.get("items") or [job]
+    if len(items) == 1 and items[0]["cut"] in ACCESSORIES:
+        item = items[0]
+        garment, _ = load_garment(item["asset"])
+        output = apply_accessory(person, garment, item["cut"], job["marks"])
     else:
+        report(4, "Preparando el generador local…")
+        generator = model()
+        steps = min(50, max(12, int(os.getenv("ATTIRA_TRYON_STEPS", "22"))))
+        tasks = [(item, category) for item in items for category in CATEGORIES[item["cut"]]]
+        tasks.sort(key=lambda task: task[1] != "bottoms")
+        waist = job["marks"].get("frame", {}).get("waist", {}).get("y", 0.49)
+        mixed = len({category for _, category in tasks}) > 1
         output = person
-        for category in CATEGORIES[cut]:
-            output = model()(
-                output, garment, category=category, garment_photo_type="model",
-                num_timesteps=int(os.getenv("ATTIRA_TRYON_STEPS", "22")),
-            ).images[0]
+        for index, (item, category) in enumerate(tasks):
+            garment, photo_type = load_garment(item["asset"])
+            label = f"Generando {item.get('name') or 'prenda'}"
+            report(round(7 + index * 87 / len(tasks)), label + "…")
+            generator.progress = lambda step, total: report(
+                round(7 + 87 * (index + step / max(1, total)) / len(tasks)),
+                label + f" · paso {step} de {total}",
+            )
+            try:
+                dressed = generator(output, garment, category=category, garment_photo_type=photo_type,
+                                    num_timesteps=steps).images[0]
+            finally:
+                generator.progress = None
+            output = keep_companion(output, dressed, waist, category) if mixed else dressed
+        report(97, "Conservando el rostro y preparando la imagen…")
         output = keep_face(person, output, job["marks"]["preserveAbove"])
     buffer = BytesIO()
     output.save(buffer, format="PNG")
     return b64encode(buffer.getvalue()).decode("ascii")
 
 
+transport = sys.stdout
+
+
+def report(value, message):
+    print(json.dumps({"progress": {"value": value, "message": message}}), file=transport, flush=True)
+
+
 for line in sys.stdin:
     try:
         with redirect_stdout(sys.stderr):
-            result = {"image": render(json.loads(line))}
+            result = {"image": render(json.loads(line), report)}
     except ValueError as error:
         if str(error) == "missing_anchor":
             result = {"error": "missing_anchor"}
@@ -129,5 +192,5 @@ for line in sys.stdin:
     except Exception:
         traceback.print_exc(file=sys.stderr)
         result = {"error": "generation_failed"}
-    print(json.dumps(result), flush=True)
+    print(json.dumps(result), file=transport, flush=True)
     del line, result

@@ -5,7 +5,8 @@ function decode(buffer: ArrayBuffer) {
   const header = new Uint32Array(buffer, 0, 5);
   const count = header[0]!;
   const values = new Float32Array(buffer, 20, count * 7);
-  const indices = new Uint16Array(buffer, 20 + count * 28);
+  const IndexArray = count <= 65536 ? Uint16Array : Uint32Array;
+  const indices = new IndexArray(buffer, 20 + count * 28);
   let offset = 0;
   const parts = [1, 2, 3, 4].map((i) => {
     const part = indices.subarray(offset, offset + header[i]!);
@@ -22,6 +23,7 @@ function decode(buffer: ArrayBuffer) {
 }
 
 export type MannequinAsset = ReturnType<typeof decode>;
+export type MeshIndices = MannequinAsset['skin'];
 let request: Promise<MannequinAsset> | undefined;
 export function loadMannequinAsset() {
   request ??= fetch(assetUrl)

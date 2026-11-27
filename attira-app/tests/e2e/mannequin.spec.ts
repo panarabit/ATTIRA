@@ -88,3 +88,23 @@ test('mantiene las medidas disponibles en móvil sin WebGL', async ({ page }) =>
   await page.getByRole('slider', { name: 'Estatura', exact: true }).fill('187');
   await expect(page.getByRole('button', { name: 'Editar Estatura, 187 cm' })).toBeVisible();
 });
+
+test('combina arriba, abajo y dos tipos de accesorios y los conserva al poner un vestido', async ({
+  page,
+}) => {
+  await page.goto('/probador-virtual');
+  await expect(page.locator('[data-mode="ready"] canvas')).toBeVisible();
+  const choice = page.getByLabel('Prenda o accesorio');
+  for (const product of ['blusa-almendra', 'falda-terracota', 'aretes-aro', 'collar-perla']) {
+    await choice.selectOption(product);
+    await page.getByRole('button', { name: 'Añadir al look' }).click();
+  }
+  for (const product of ['Blusa Almendra', 'Falda Terracota', 'Aretes Aro Dorado', 'Collar Perla'])
+    await expect(page.getByRole('button', { name: 'Quitar ' + product })).toBeVisible();
+  await choice.selectOption('vestido-amatista');
+  await page.getByRole('button', { name: 'Añadir al look' }).click();
+  await expect(page.getByRole('button', { name: 'Quitar Blusa Almendra' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Quitar Falda Terracota' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Quitar Aretes Aro Dorado' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Quitar Collar Perla' })).toBeVisible();
+});

@@ -134,6 +134,36 @@ export async function observePose(
       neck,
       ears: visible([7, 8]),
       wrists: visible([15, 16]),
+      frame: (() => {
+        // Front analysis already required both sets of shoulder, hip, knee and ankle landmarks.
+        const side = (offset: number) => {
+          const point = (index: number) => {
+            const { x, y } = landmarks[index + offset]!;
+            return { x, y };
+          };
+          return { shoulder: point(11), hip: point(23), knee: point(25), ankle: point(27) };
+        };
+        const sides: PhotoMarks['frame']['sides'] =
+          left.x < right.x ? [side(0), side(1)] : [side(1), side(0)];
+        const hip = {
+          x: (sides[0].hip.x + sides[1].hip.x) / 2,
+          y: (sides[0].hip.y + sides[1].hip.y) / 2,
+        };
+        const shoulderWidth = Math.abs(left.x - right.x);
+        const pictureScale = shoulderWidth / observation.shoulderSpan;
+        return {
+          sides,
+          waist: { x: neck.x + (hip.x - neck.x) * 0.73, y: shoulderY + (hip.y - shoulderY) * 0.73 },
+          waistWidth:
+            observation.widths.waist === undefined
+              ? shoulderWidth * 0.76
+              : observation.widths.waist * pictureScale,
+          hipWidth:
+            observation.widths.hip === undefined
+              ? shoulderWidth * 0.98
+              : observation.widths.hip * pictureScale,
+        };
+      })(),
     };
     return { observation, marks };
   } finally {

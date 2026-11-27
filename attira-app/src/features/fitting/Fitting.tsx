@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarDays, Camera, RotateCcw, Ruler, Save, ShoppingBag, X } from 'lucide-react';
 import { useApp, addLines } from '../../app/store';
-import { PageHeading, ProductImage, useCustomerAction } from '../../components/ui';
+import { PageHeading, useCustomerAction } from '../../components/ui';
 import {
   categories,
   dayLabel,
@@ -14,7 +14,8 @@ import {
   validDate,
 } from '../../domain/rules';
 import { owns, uniqueId } from '../../domain/operations';
-import type { Body, Cut, Line, Mode, Product } from '../../domain/types';
+import { addToLook, cutLabels } from '../../domain/garments';
+import type { Body, Cut, Line, Mode } from '../../domain/types';
 import { MannequinPreview } from './MannequinPreview';
 import { mannequinDefaults } from './mannequinMeasurements';
 import { MeasuresForm } from './Measures';
@@ -33,7 +34,7 @@ export function decodeLines(
   return value
     .split(',')
     .slice(0, 12)
-    .flatMap((part) => {
+    .flatMap<Line>((part) => {
       const [productId, variantId, mode] = part.split('~');
       return productId &&
         variantId &&
@@ -43,27 +44,8 @@ export function decodeLines(
         )
         ? [{ productId, variantId, mode }]
         : [];
-    });
-}
-const incompatible: Partial<Record<Cut, Cut[]>> = {
-  dress: ['dress', 'suit', 'jumpsuit', 'blazer', 'shirt', 'trousers'],
-  jumpsuit: ['dress', 'suit', 'jumpsuit', 'blazer', 'shirt', 'trousers'],
-  suit: ['dress', 'suit', 'jumpsuit', 'blazer', 'trousers'],
-  blazer: ['dress', 'suit', 'jumpsuit', 'blazer'],
-  shirt: ['dress', 'jumpsuit', 'shirt'],
-  trousers: ['dress', 'suit', 'jumpsuit', 'trousers'],
-};
-function addToLook(products: Product[], items: Line[], next: Line) {
-  const cut = products.find((product) => product.id === next.productId)?.cut;
-  if (!cut) return items;
-  const replace = incompatible[cut] ?? [cut];
-  return [
-    ...items.filter((item) => {
-      const previous = products.find((product) => product.id === item.productId)?.cut;
-      return previous && !replace.includes(previous) && item.productId !== next.productId;
-    }),
-    next,
-  ];
+    })
+    .reduce<Line[]>((items, line) => addToLook(products, items, line), []);
 }
 
 export default function Fitting() {
@@ -122,6 +104,14 @@ function FittingSession() {
     current && variant ? { productId: current.id, variantId: variant.id, mode } : undefined;
   const previewProductId = chosen?.productId === current?.id ? current?.id : undefined;
   const previewVariantId = previewProductId ? variant?.id : undefined;
+  const photoProducts = useMemo(
+    () =>
+      lines.flatMap(({ productId }) => {
+        const product = state.products.find((item) => item.id === productId && !item.archived);
+        return product ? [product] : [];
+      }),
+    [lines, state.products],
+  );
   const garments = useMemo(() => {
     const visible =
       previewProductId && previewVariantId
@@ -174,6 +164,12 @@ function FittingSession() {
   const options = withPhoto
     ? catalog
     : catalog.filter(({ product, available }) => available || product.id === current?.id);
+  const groups = new Map<Cut, typeof options>();
+  for (const item of options) {
+    const group = groups.get(item.product.cut) ?? [];
+    group.push(item);
+    groups.set(item.product.cut, group);
+  }
   const sizes = [
     ...new Set(
       products.flatMap((product) =>
@@ -276,24 +272,7 @@ function FittingSession() {
             <>
               <p className="eyebrow">PROBADOR FOTOGRÁFICO</p>
               {front?.portrait ? (
-                <>
-                  <PhotographicPreview portrait={front.portrait} product={current} />
-                  {current && variant && (
-                    <div className="fitting-preview-product">
-                      {current.image && <ProductImage product={current} />}
-                      <div>
-                        <strong>
-                          {current.name} · {variant.size}
-                        </strong>
-                        <small>
-                          {modeLabel(mode)} · {availability}
-                        </small>
-                        {rec && <small>Talla recomendada {rec.variant.size}</small>}
-                      </div>
-                    </div>
-                  )}
-                  <p>Comprueba el ajuste y la caída de la prenda en el showroom.</p>
-                </>
+                <PhotographicPreview portrait={front.portrait} products={photoProducts} />
               ) : (
                 <p>Adjunta una foto frontal para probar las prendas del catálogo.</p>
               )}
@@ -375,11 +354,15 @@ function FittingSession() {
               <option value="" disabled>
                 Elige una prenda
               </option>
-              {options.map(({ product, available }) => (
-                <option value={product.id} key={product.id}>
-                  {product.name}
-                  {available ? '' : ' · Sin disponibilidad'}
-                </option>
+              {[...groups].map(([cut, entries]) => (
+                <optgroup label={cutLabels[cut]} key={cut}>
+                  {entries.map(({ product, available }) => (
+                    <option value={product.id} key={product.id}>
+                      {product.name}
+                      {available ? '' : ' · Sin disponibilidad'}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>
@@ -419,13 +402,13 @@ function FittingSession() {
                     change(activeLine);
                     setChosen(undefined);
                   }}
-                  disabled={!units}
+                  disabled={!units && !withPhoto}
                 >
-                  Añadir al look
+                  {withPhoto && !units ? 'Añadir para probar' : 'Añadir al look'}
                 </button>
                 {front && (
                   <a className="text-link fitting-preview-link" href="#vista-probador">
-                    Ver la prenda en mi figura
+                    Ir a generar foto
                   </a>
                 )}
               </div>
@@ -567,7 +550,12 @@ function FittingSession() {
                   type="button"
                   className="link-button"
                   onClick={() => {
-                    setLines(compareLook.lines);
+                    setLines(
+                      compareLook.lines.reduce<Line[]>(
+                        (items, line) => addToLook(products, items, line),
+                        [],
+                      ),
+                    );
                     setSelected(compareLook.lines[0]?.productId ?? '');
                     setChosen(undefined);
                     setSampleSkirt(false);

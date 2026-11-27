@@ -2,7 +2,9 @@
 
 ## Método y límites
 
-Al elegir una prenda en **Probar con mi foto**, el probador usa la foto frontal y la referencia del catálogo para generar una nueva vista con FASHN VTON v1.5. Cada cambio de prenda parte de la misma foto y conserva la región del rostro de la imagen de entrada. Las prendas del catálogo pueden seleccionarse para la vista previa aun cuando su variante esté agotada. La disponibilidad sigue rigiendo el carrito. Los cuatro accesorios del catálogo demo se colocan sobre la foto a partir de su imagen de producto y los puntos visibles del cuerpo. [FASHN VTON v1.5](https://huggingface.co/fashn-ai/fashn-vton-1.5)
+En **Probar con mi foto**, carga una foto frontal de cuerpo completo, añade las piezas a **Tu selección** y pulsa **Generar foto**. El look admite una parte de arriba con falda o pantalón, un vestido, una pieza entera o un traje. Puedes añadir accesorios a cualquiera de esas combinaciones. Las variantes agotadas también se pueden probar. La disponibilidad sigue rigiendo el carrito. La barra indica el avance de las etapas y llega al 100 % cuando la imagen está lista.
+
+En Netlify, el navegador alinea los recortes del catálogo con los puntos visibles del cuerpo y compone la vista sobre la foto frontal. En localhost, con el generador opcional instalado, FASHN VTON v1.5 puede aplicar las prendas en secuencia y conservar la región del rostro. Los accesorios se colocan en el navegador en ambas modalidades. Los puntos fuera del encuadre pueden impedir que un accesorio aparezca. En el montaje del navegador pueden quedar partes de la ropa original visibles. Algunas piezas antiguas del catálogo usan una silueta equivalente cuando su foto está recortada. [FASHN VTON v1.5](https://huggingface.co/fashn-ai/fashn-vton-1.5)
 
 BlazePose Lite localiza puntos del cuerpo y segmenta la silueta con TensorFlow.js en WebAssembly sobre la CPU. ATTIRA toma anchos a distintas alturas y reconstruye una figura frontal bidimensional en una postura neutra. Una estatura indicada por el cliente permite convertir proporciones en centímetros. Para pecho, cintura y cadera, la app combina el ancho frontal y la profundidad lateral con una sección elíptica aproximada. Si las dos vistas aportan evidencia insuficiente, el campo queda pendiente y el cliente puede llenarlo con una cinta. [Documentación de BlazePose](https://github.com/tensorflow/tfjs-models/blob/master/pose-detection/src/blazepose_tfjs/README.md)
 
@@ -14,13 +16,13 @@ El cálculo de talla usa las medidas confirmadas y la tabla de la variante con l
 
 ## Privacidad
 
-El permiso se solicita antes de abrir los archivos. El navegador conserva una copia temporal de la foto frontal en memoria, ya orientada y sin EXIF, GPS ni nombre de archivo. Solo esa copia y la referencia de la prenda se usan en el generador local. Quitar la foto, retirar el consentimiento, cambiar de perfil o salir elimina la sesión en el navegador. El generador procesa cada solicitud en memoria y la respuesta lleva `Cache-Control: no-store`. El archivo original del cliente permanece en su dispositivo.
+El permiso se solicita antes de abrir los archivos. El navegador conserva una copia temporal de la foto frontal en memoria, ya orientada y sin EXIF, GPS ni nombre de archivo. Quitar la foto, retirar el consentimiento, cambiar de perfil o salir elimina la sesión en el navegador. El archivo original permanece en su dispositivo.
 
-La solicitud de generación va al servidor local de ATTIRA en la misma computadora. El generador funciona con sus modelos descargados y sin transferir fotos a un proveedor. La caché puede conservar los modelos y el código de análisis. El formulario manual conserva su autorización independiente para guardar el perfil.
+En Netlify, la composición se realiza por completo en el navegador. Con el generador opcional, la copia temporal se procesa en memoria en el servicio localhost de la misma computadora y la respuesta lleva `Cache-Control: no-store`. La caché puede conservar los modelos y el código de análisis. El formulario manual conserva su autorización independiente para guardar el perfil.
 
 ## Configuración
 
-Para activar la generación local en Windows, usa Python 3.12 y una GPU NVIDIA compatible con CUDA. Desde `attira-app`, ejecuta `pwsh -File scripts/setup-try-on.ps1` una vez y luego `npm run dev`. La instalación guarda el entorno y el modelo en `.tryon/`. El endpoint fotográfico está disponible en `npm run dev` y `npm run preview` desde localhost. El alojamiento estático de Netlify necesita un servidor de generación para ofrecer esta función.
+Para activar la generación local en Windows, usa Python 3.12 y una GPU NVIDIA compatible con CUDA. Desde `attira-app`, ejecuta `pwsh -File scripts/setup-try-on.ps1` una vez y luego `npm run dev`. La instalación guarda el entorno y el modelo en `.tryon/`. El endpoint fotográfico está disponible en `npm run dev` y `npm run preview` desde localhost. Netlify sirve los recursos del montaje en el navegador.
 
 El generador local se usa en esta demostración. Los pesos del segmentador FASHN Human Parser mantienen la licencia de NVIDIA SegFormer. Revisa esas condiciones antes de usar este conjunto de modelos en una tienda comercial. [Licencia y modelo de segmentación](https://huggingface.co/fashn-ai/fashn-human-parser)
 
@@ -30,11 +32,13 @@ En Netlify y en `scripts/serve-demo.mjs` ya está configurado el permiso CSP de 
 
 ## Pruebas del recorrido
 
-`npm run build` seguido de `npm run test:e2e -- tests/e2e/photo-fitting.spec.ts` ejecuta los recorridos del probador contra la compilación con la CSP de producción. Un navegador con perfil móvil analiza una referencia ficticia de frente y de perfil con BlazePose. Las pruebas verifican consentimiento, procesamiento automático, revisión de medidas, cambio de talla y prenda, disponibilidad, retirada y recuperación ante formatos inválidos o encuadres incompletos. Simulan la respuesta del generador fotográfico para ejecutarse sin GPU.
+`npm run build` seguido de `npm run test:e2e -- tests/e2e/photo-fitting.spec.ts` ejecuta los recorridos contra la compilación con la CSP de producción. Las pruebas usan una referencia ficticia para verificar el consentimiento, el análisis frontal y lateral, la revisión de medidas, la disponibilidad, la recuperación ante errores y la generación explícita de un conjunto con accesorios. Prueban el montaje en el navegador y simulan el avance del generador local para ejecutarse sin GPU.
 
 Si el trabajador se bloquea, el probador vuelve a intentar el análisis en la propia página con la misma foto. Si el intento también se interrumpe, el mensaje indica si falló al iniciar, leer la foto, cargar el modelo o analizar la figura. Las pruebas simulan un trabajador que deja de responder, el uso sin WebGL y una descarga del modelo que no termina. También procesan una foto de 48 megapíxeles de más de 15 MB y una copia HEIC de la referencia ficticia.
 
 En la prueba local con una RTX 4060 Laptop, el generador aplicó los vestidos Esmeralda y Amatista a la misma foto frontal. La primera vista tardó 152 segundos con la carga del modelo y la segunda, 93 segundos. En ambas se comprobó la coincidencia de los píxeles de la región del rostro con la foto de entrada. Se verificó también el acceso a los 24 productos y la superposición de Pajarita Noche desde `npm run dev`.
+
+En la actualización de conjuntos, se verificó la generación local de Pantalón Arena y Camisa Cielo sobre una misma foto ficticia. El generador emitió 24 pasos de muestreo y devolvió una imagen PNG.
 
 La referencia ficticia de las pruebas se generó con ImageGen. [Referencia frontal y lateral](../tests/fixtures/fitting-poses.png)
 
@@ -42,5 +46,23 @@ La referencia ficticia de las pruebas se generó con ImageGen. [Referencia front
 <summary>Instrucción de generación</summary>
 
 Photorealistic single diptych of two full-length measurement reference photos of the same fictional adult, for testing a private garment fitting app. Landscape aspect ratio 3:2, split exactly at the horizontal midpoint into two equal panels. Left half a dead-on front view, both feet flat a little apart, standing tall, relaxed arms clearly separated from the torso by a small visible gap throughout. Right half a strict 90-degree side profile facing right, same adult, same camera height and distance, arms naturally bent a little forward so the waist and hip profile are visible, feet flat and legs slightly offset so the visible leg can be traced. One figure per panel, centered, from entire head and hair to entire bare feet, with at least 10% vertical empty margin above and below in both views. Fictional adult woman with medium brown skin, hair in a compact bun, conservative well-fitted opaque dark teal short-sleeve crewneck athletic top and opaque black leggings, no accessories. Warm light gray seamless background with even studio illumination, clean silhouette contrast, neutral expression, straight camera at chest height, no stylization, no borders, typography, other objects, or shadows on the wall.
+
+</details>
+
+## Imágenes de las nuevas piezas
+
+Se generaron dos hojas de fotografías ficticias con ImageGen en modo de generación con fondo transparente. Los recortes en WebP se guardan en `public/images/catalog` y se reutilizan en el montaje fotográfico.
+
+<details>
+<summary>Instrucción para prendas</summary>
+
+Create a photorealistic product photography asset sheet for ATTIRA's Dominican occasionwear virtual fitting catalog. Request true transparent background for the full sheet. Square or near-square layout with exactly 4 columns by 2 rows, equal cells. Each cell has one distinct complete object placed at its center, with generous transparent margins and no object crossing a cell boundary. Every object viewed straight-on, symmetrically displayed, hanging naturally on an invisible form or laid flat in an upright frontal orientation, with polished fine fabric folds, clean luxury editorial lighting, warm neutral white balance. No people, skin, mannequins, hangers, floor, text, labels, lines, logo, other props, shadows outside silhouettes or borders. TOP ROW, left to right: ivory satin square-neck sleeveless blouse, pale mist-blue sharp long-sleeve men's dress shirt, deep burgundy women's short-sleeve draped blouse, ivory women's single-breasted tailored blazer with long sleeves. BOTTOM ROW, left to right: terracotta flowy A-line midi skirt, champagne-pearl satin bias-cut midi skirt, ivory high-waisted women's wide leg tailored trousers with two legs separated and fully visible, warm sand-beige men's straight-leg tailored trousers with two legs separated and fully visible. Make all objects same visual scale relative to their cell, each about 74 percent of cell height, distinct silhouettes on transparent empty space. Each piece intended for stable isolated cutout in a web app.
+
+</details>
+
+<details>
+<summary>Instrucción para accesorios</summary>
+
+Make a photorealistic luxury product photography sprite sheet with true transparent background for Dominican occasionwear shop ATTIRA. Exactly 3 columns by 2 rows with six equal-sized imaginary cells, each asset completely centered in its cell with empty transparent gutters and no object crossing a cell boundary. Studio macro detail, realistic small highlights, well-exposed without cast shadows outside silhouettes, face-on from the front, image cutout ready. Upper left single sculptural polished gold hoop earring including its clasp, upper middle single silver/white crystal drop earring with an articulated teardrop, upper right delicate short white pearl necklace with pearls arranged in a graceful U of natural curvature, necklace ends oriented upwards. Lower left delicate warm gold chain necklace with a tiny dangling oval gold pendant and open U silhouette, lower middle polished gold slim open cuff bracelet lying in a natural horizontal oval, lower right elegant muted olive green leather evening clutch with a small brushed gold clasp, seen straight on. No text, people, mannequin body parts, typography, grid lines, props, shipping boxes, solid background or checkered fake transparency. All six items and only these six items.
 
 </details>

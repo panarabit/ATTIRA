@@ -105,6 +105,7 @@ export function ProductImage({ product, eager = false }: { product: Product; eag
     <img
       src={product.image}
       alt={product.name + ' · ' + product.color}
+      className={product.image.startsWith('/images/catalog/') ? 'catalog-cutout' : undefined}
       loading={eager ? 'eager' : 'lazy'}
     />
   ) : (

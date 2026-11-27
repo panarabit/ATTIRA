@@ -22,19 +22,8 @@ import {
   zoneNames,
 } from '../../domain/rules';
 import { allow, audit, uniqueId } from '../../domain/operations';
+import { cutLabels } from '../../domain/garments';
 
-const cuts: Record<Cut, string> = {
-  dress: 'Vestidos',
-  suit: 'Trajes',
-  blazer: 'Blazers',
-  shirt: 'Camisas',
-  trousers: 'Pantalones',
-  jumpsuit: 'Conjuntos',
-  bag: 'Carteras',
-  jewelry: 'Joyería',
-  tie: 'Pajaritas',
-  cufflinks: 'Gemelos',
-};
 const stockStates: UnitState[] = [
   'Disponible',
   'En ajuste',
@@ -117,7 +106,7 @@ function ProductEditor({ product, close }: { product?: Product; close: () => voi
         image = String(data.get('image')).trim(),
         hex = String(data.get('hex')).trim();
       const cut = data.get('cut') as Cut;
-      if (!name || !size || !cuts[cut] || !/^#[\da-f]{6}$/i.test(hex))
+      if (!name || !size || !Object.hasOwn(cutLabels, cut) || !/^#[\da-f]{6}$/i.test(hex))
         throw Error('Revisa el nombre, la talla y el color hexadecimal.');
       if (image && !/^\/images\/[a-z\d-]+\.(jpg|webp|png)$/i.test(image))
         throw Error('Usa la ruta de una imagen local del catálogo.');
@@ -145,7 +134,7 @@ function ProductEditor({ product, close }: { product?: Product; close: () => voi
         hex,
         color: String(data.get('color')).trim(),
         category: data.get('category') as Category,
-        subcategory: cuts[cut],
+        subcategory: cutLabels[cut],
         tier: data.get('tier') as Tier,
         material: String(data.get('material')).trim(),
         style: String(data.get('style')).trim(),
@@ -182,7 +171,7 @@ function ProductEditor({ product, close }: { product?: Product; close: () => voi
         <label>
           Tipo de prenda
           <select name="cut" defaultValue={product?.cut}>
-            {Object.entries(cuts).map(([key, label]) => (
+            {Object.entries(cutLabels).map(([key, label]) => (
               <option value={key} key={key}>
                 {label}
               </option>

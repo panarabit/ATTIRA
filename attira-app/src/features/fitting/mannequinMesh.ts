@@ -1,21 +1,36 @@
 import {
-  BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
+  CatmullRomCurve3,
   Color,
   DoubleSide,
   Float32BufferAttribute,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   SphereGeometry,
+  TorusGeometry,
+  TubeGeometry,
+  Vector3,
 } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Body, Product, Variant, Zone } from '../../domain/types';
-import { dressBodice, dressPattern, sampleSkirtPattern, type SkirtPattern } from './dressPatterns';
+import { isAccessory } from '../../domain/garments';
+import {
+  dressBodice,
+  dressPattern,
+  sampleSkirtPattern,
+  type DressPattern,
+  type SkirtPattern,
+} from './dressPatterns';
 import {
   deformMannequin,
   landmarks,
   type DeformedMannequin,
   type MannequinAsset,
+  type MeshIndices,
 } from './mannequinAsset';
 import {
   clamp,
@@ -58,16 +73,21 @@ function orb(
   ry: number,
   rz: number,
 ) {
-  const mesh = add(group, new SphereGeometry(1, 20, 14), material);
+  const mesh = add(group, new SphereGeometry(1, 36, 24), material);
   mesh.position.set(x, y, z);
   mesh.scale.set(rx, ry, rz);
   return mesh;
 }
 
-function indexed(positions: Float32Array | number[], indices: Uint16Array | number[]) {
+function indexed(positions: Float32Array | number[], indices: MeshIndices | number[]) {
   const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  g.setIndex(Array.from(indices));
+  g.setAttribute(
+    'position',
+    positions instanceof Float32Array
+      ? new BufferAttribute(positions, 3)
+      : new Float32BufferAttribute(positions, 3),
+  );
+  g.setIndex(Array.isArray(indices) ? indices : new BufferAttribute(indices, 1));
   g.computeVertexNormals();
   return g;
 }
@@ -158,7 +178,7 @@ const costumeEase = (item: MannequinGarment | undefined, zone: Zone, actual: num
 
 function profile(
   model: DeformedMannequin,
-  vertices: Uint16Array,
+  vertices: MeshIndices,
   nativeHeight: number,
   level: number,
   fallbackY: number,
@@ -223,7 +243,7 @@ function section(rings: Ring[], y: number): Required<Ring> {
 function addTrousers(
   group: Group,
   model: DeformedMannequin,
-  samples: Uint16Array,
+  samples: MeshIndices,
   body: MannequinDimensions,
   baseHeight: number,
   topLevel: number,
@@ -238,8 +258,8 @@ function addTrousers(
   const waistEase = 0.75 + costumeEase(item, 'waist', body.waist, 4) * 0.37;
   const hipEase = 1.05 + costumeEase(item, 'hip', body.hip, 4) * 0.4;
   const thighEase = 1.05 + costumeEase(item, 'thigh', body.thighCircumference, 5) * 0.43;
-  const around = 56;
-  const bands = 64;
+  const around = 80;
+  const bands = 84;
   for (const side of [-1, 1]) {
     const levels = [0.445, 0.382, 0.285, 0.219, 0.14, 0.08, 0.052];
     const leg = levels.map((level) => profile(model, samples, baseHeight, level, NaN, side));
@@ -370,8 +390,8 @@ function addDressStraps(
     positions.getZ(vertex),
   ];
   const y = body.chestY + body.height * 0.013;
-  const columns = 5;
-  const rows = 28;
+  const columns = 7;
+  const rows = 40;
   for (const side of [-1, 1]) {
     const sections = Array.from({ length: columns }, (_, column) => {
       const x = side * baseline.shoulder * (0.72 + mix(-width, width, column / (columns - 1)) * 0.78);
@@ -389,7 +409,7 @@ function addDressStraps(
       const angle = mix(-0.095, Math.PI + 0.095, row / rows);
       const sin = Math.sin(angle);
       const cos = Math.cos(angle);
-      const center = outlinePoint(sections[2]!, 1, [y, 0], [sin, cos]).point;
+      const center = outlinePoint(sections[(columns - 1) / 2]!, 1, [y, 0], [sin, cos]).point;
       for (let column = 0; column < columns; column++) {
         const offset = side * body.shoulder * mix(-width, width, column / (columns - 1)) * 0.78;
         const hit =
@@ -413,7 +433,7 @@ function addDressStraps(
 
 function measureSkirt(
   model: DeformedMannequin,
-  vertices: Uint16Array,
+  vertices: MeshIndices,
   baseHeight: number,
   body: MannequinDimensions,
   pattern: SkirtPattern,
@@ -461,8 +481,8 @@ function addSkirt(
   join?: ReturnType<typeof traceWaist>,
 ) {
   const { waist, hip, pattern, drape, hipEase, hemY } = measured;
-  const bands = 56;
-  const around = 96;
+  const bands = 84;
+  const around = 128;
   const vertices: number[] = [];
   const faces: number[] = [];
   const waistEase = join ? 0.22 : 1.42;
@@ -545,6 +565,7 @@ function addEyes(group: Group, asset: MannequinAsset, model: DeformedMannequin) 
 function accessory(
   group: Group,
   model: DeformedMannequin,
+  vertices: MeshIndices,
   baseHeight: number,
   item: MannequinGarment,
   skinTone: string,
@@ -566,6 +587,16 @@ function accessory(
       }
       if (ear !== undefined) {
         const i = ear * 3;
+        if (product.id === 'aretes-aro') {
+          const hoop = add(group, new TorusGeometry(0.89, 0.14, 12, 48), material);
+          hoop.position.set(
+            model.positions[i]! + direction * 0.24,
+            model.positions[i + 1]! - 1.22,
+            model.positions[i + 2]! + 0.55,
+          );
+          hoop.rotation.y = direction * 0.32;
+          continue;
+        }
         orb(
           group,
           material,
@@ -580,15 +611,39 @@ function accessory(
     }
     return;
   }
+  if (product.cut === 'necklace') {
+    const neck = profile(model, vertices, baseHeight, 0.851, NaN);
+    const chest = profile(model, vertices, baseHeight, 0.784, NaN);
+    const points = Array.from({ length: 64 }, (_, i) => {
+      const angle = (i / 64) * TAU;
+      const front = Math.max(0, Math.cos(angle));
+      const drop = front ** 1.8;
+      return new Vector3(
+        (neck.rx * 0.62 + 1.3) * Math.sin(angle),
+        neck.y + 0.3 - drop * 7,
+        (neck.z ?? 0) +
+          (neck.rz + 0.98) * Math.cos(angle) +
+          drop * Math.max(0, (chest.z ?? 0) + chest.rz - ((neck.z ?? 0) + neck.rz) + 0.8),
+      );
+    });
+    add(group, new TubeGeometry(new CatmullRomCurve3(points, true), 88, 0.14, 10, true), material);
+    if (product.id === 'collar-perla') {
+      const beads = new InstancedMesh(new SphereGeometry(0.38, 20, 14), material, points.length / 2);
+      const position = new Matrix4();
+      for (let i = 0; i < points.length; i += 2) {
+        const { x, y, z } = points[i]!;
+        beads.setMatrixAt(i / 2, position.makeTranslation(x, y, z));
+      }
+      group.add(beads);
+    } else {
+      const { x, y, z } = points[0]!;
+      orb(group, material, x, y - 0.54, z + 0.18, 0.64, 0.91, 0.31);
+    }
+    return;
+  }
   if (product.cut === 'tie') {
-    const neck = profile(
-      model,
-      Uint16Array.from({ length: model.arms.length }, (_, i) => i),
-      baseHeight,
-      0.85,
-      0,
-    );
-    const y = baseHeight * 0.853;
+    const neck = profile(model, vertices, baseHeight, 0.85, NaN);
+    const y = neck.y + 0.5;
     for (const side of [-1, 1]) {
       const wing = orb(group, material, side * 2.06, y, (neck.z ?? 0) + neck.rz + 1.6, 2.5, 1.33, 0.77);
       wing.rotation.z = side * 0.23;
@@ -596,7 +651,7 @@ function accessory(
     orb(group, material, 0, y, (neck.z ?? 0) + neck.rz + 2.05, 1.05, 1.05, 0.72);
     return;
   }
-  const directions = product.cut === 'bag' ? [1] : [-1, 1];
+  const directions = product.cut === 'bag' ? [1] : product.cut === 'bracelet' ? [-1] : [-1, 1];
   for (const side of directions) {
     let wrist: number | undefined;
     for (let i = 0; i < model.arms.length; i++) {
@@ -611,7 +666,7 @@ function accessory(
     const y = model.positions[i + 1]!;
     const z = model.positions[i + 2]!;
     if (product.cut === 'bag') {
-      const bag = add(group, new BoxGeometry(14.8, 8.5, 4.1), material);
+      const bag = add(group, new RoundedBoxGeometry(14.8, 8.5, 4.1, 3, 0.65), material);
       bag.position.set(x + 2.9, y - 3.8, z + 1.3);
       bag.rotation.z = -0.16;
       orb(
@@ -623,6 +678,33 @@ function accessory(
         0.91,
         0.63,
         0.3,
+      );
+    } else if (product.cut === 'bracelet') {
+      const level = model.native[i + 1]!;
+      let left = x;
+      let right = x;
+      let back = z;
+      let front = z;
+      for (const vertex of vertices) {
+        const j = vertex * 3;
+        if (
+          model.arms[vertex]! < 0.86 ||
+          side * model.native[j]! < 9 ||
+          Math.abs(model.native[j + 1]! - level) > baseHeight * 0.006
+        )
+          continue;
+        left = Math.min(left, model.positions[j]!);
+        right = Math.max(right, model.positions[j]!);
+        back = Math.min(back, model.positions[j + 2]!);
+        front = Math.max(front, model.positions[j + 2]!);
+      }
+      const band = add(group, new TorusGeometry(1, 0.106, 14, 60), material);
+      band.rotation.x = Math.PI / 2;
+      band.position.set((left + right) / 2, y + 0.3, (back + front) / 2);
+      band.scale.set(
+        Math.max(1.55, (right - left) / 2 + 0.34),
+        Math.max(1.7, (front - back) / 2 + 0.34),
+        3.9,
       );
     } else {
       orb(group, material, x, y, z + 1.5, 0.7, 0.7, 0.45);
@@ -641,17 +723,32 @@ export function buildMannequin(asset: MannequinAsset, options: MannequinOptions)
   const get = (cut: Product['cut']) => options.garments.find(({ product }) => product.cut === cut);
   const dress = options.sampleSkirt ? undefined : get('dress');
   const pattern = dress ? dressPattern(dress.product) : undefined;
+  const catalogSkirt = options.sampleSkirt ? undefined : get('skirt');
   const suit = options.sampleSkirt ? undefined : get('suit');
   const jumpsuit = options.sampleSkirt ? undefined : get('jumpsuit');
-  const skirt = options.sampleSkirt || !!dress;
+  const skirt = options.sampleSkirt || !!dress || !!catalogSkirt;
+  const skirtPattern =
+    catalogSkirt?.product.id === 'falda-perla'
+      ? { length: 65, flare: 7, taper: 2, folds: 1.4, pleats: 9 }
+      : sampleSkirtPattern;
   const measuredSkirt = skirt
-    ? measureSkirt(model, asset.fabric, baseHeight, d, pattern?.skirt ?? sampleSkirtPattern, dress)
+    ? measureSkirt(
+        model,
+        asset.fabric,
+        baseHeight,
+        d,
+        pattern?.skirt ?? skirtPattern,
+        dress ?? catalogSkirt,
+      )
     : undefined;
   const shirt = get('shirt');
   const jacket = suit ?? get('blazer');
   const top = dress ?? jumpsuit ?? jacket ?? shirt;
   const bottom = jumpsuit ?? suit ?? get('trousers');
-  const sleeves = !!(jacket || shirt) && !dress && !jumpsuit;
+  const sleeveless = !jacket && shirt?.product.id === 'blusa-almendra';
+  const bodice: DressPattern | undefined =
+    pattern ?? (sleeveless ? { neck: 'square', strap: 0.143, skirt: sampleSkirtPattern } : undefined);
+  const sleeves = !!(jacket || shirt) && !dress && !jumpsuit && !sleeveless;
   const color = (garment: MannequinGarment | undefined, fallback: string) =>
     options.tint || garment?.product.hex || fallback;
   const texture = (garment?: MannequinGarment) =>
@@ -665,13 +762,16 @@ export function buildMannequin(asset: MannequinAsset, options: MannequinOptions)
         : 0.604;
   const waistCut = jacket ? landmarks.waist - 0.008 : topLength + 0.015;
   const sleeveCm = top?.variant.measures.sleeve ?? 58;
-  const sleeveEnd = 0.524 + clamp((d.sleeve - sleeveCm) / baseHeight, -0.044, 0.135);
+  const sleeveEnd =
+    !jacket && shirt?.product.id === 'blusa-borgona'
+      ? 0.738
+      : 0.524 + clamp((d.sleeve - sleeveCm) / baseHeight, -0.044, 0.135);
   const legEnd = bottom
     ? 0.039 +
       clamp((d.crotchY - (bottom.variant.measures.inseam ?? d.crotchY) - 6) / d.height, -0.018, 0.13)
     : 0.042 + clamp((d.waistY - d.outsideLeg) / d.height, -0.018, 0.095);
   const upper: Field = (x, y, z, arm) => {
-    if (pattern) return dressBodice(pattern, baseline.shoulder, topLength, x, y, z, arm);
+    if (bodice) return dressBodice(bodice, baseline.shoulder, topLength, x, y, z, arm);
     const front = clamp((z + 1) / 10, 0, 1);
     const center = clamp(1 - Math.abs(x) / (d.soft ? 14 : 16), 0, 1);
     const neck = (sleeves ? 0.864 : 0.851) - front * center ** 1.55 * (sleeves ? 0.021 : 0.068);
@@ -744,7 +844,7 @@ export function buildMannequin(asset: MannequinAsset, options: MannequinOptions)
   const fabricRoughness = pattern && top ? Math.max(0.52, texture(top)) : texture(top);
   const topFabric = matte(color(top, '#ab8b80'), fabricRoughness);
   maskedSurface(group, fabric, model, baseHeight, topFabric, upper, topOffset);
-  if (pattern?.strap) addDressStraps(group, fabric, model, d, baseline, pattern.strap, topFabric);
+  if (bodice?.strap) addDressStraps(group, fabric, model, d, baseline, bodice.strap, topFabric);
   if (jacket && !dress && !jumpsuit) {
     const insert: Field = (x, y, z, arm) =>
       Math.min(
@@ -783,7 +883,7 @@ export function buildMannequin(asset: MannequinAsset, options: MannequinOptions)
       group,
       d,
       measuredSkirt,
-      matte(color(dress, '#733949'), dress ? fabricRoughness : texture()),
+      matte(color(dress ?? catalogSkirt, '#733949'), dress ? fabricRoughness : texture(catalogSkirt)),
       join,
     );
   } else {
@@ -809,8 +909,8 @@ export function buildMannequin(asset: MannequinAsset, options: MannequinOptions)
     0.42,
   );
   for (const item of options.garments)
-    if (['bag', 'jewelry', 'tie', 'cufflinks'].includes(item.product.cut))
-      accessory(group, model, baseHeight, item, options.skin);
+    if (isAccessory(item.product.cut))
+      accessory(group, model, asset.skin, baseHeight, item, options.skin);
   body.dispose();
   fabric.dispose();
   return group;

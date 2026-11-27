@@ -1,6 +1,6 @@
 # Arquitectura
 
-El frontend es Vite, React y TypeScript estricto. React Router resuelve las rutas y carga los módulos de función por demanda. El sistema visual usa CSS, tokens CSS globales, fuentes variables locales y componentes compartidos. El catálogo de 24 modelos y las reglas caben en el cliente. Las dependencias de estado, formularios y solicitudes remotas se pueden incorporar al conectar servicios.
+El frontend es Vite, React y TypeScript estricto. React Router resuelve las rutas y carga los módulos de función por demanda. El sistema visual usa CSS, tokens CSS globales, fuentes variables locales y componentes compartidos. El catálogo de 38 modelos y las reglas caben en el cliente. Las dependencias de estado, formularios y solicitudes remotas se pueden incorporar al conectar servicios.
 
 ```text
 Rutas → funciones de cliente y administración → reglas de dominio

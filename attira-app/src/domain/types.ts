@@ -6,9 +6,12 @@ export type Cut =
   | 'blazer'
   | 'shirt'
   | 'trousers'
+  | 'skirt'
   | 'jumpsuit'
   | 'bag'
   | 'jewelry'
+  | 'necklace'
+  | 'bracelet'
   | 'tie'
   | 'cufflinks';
 export type Tier = 'Essential' | 'Signature' | 'Premium';
@@ -217,6 +220,7 @@ export interface Log {
   actor: string;
 }
 export interface State {
+  demoCatalogRevision?: number;
   products: Product[];
   units: Unit[];
   blocks: Block[];

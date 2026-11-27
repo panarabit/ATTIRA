@@ -6,12 +6,15 @@ import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Plugin } from 'vite';
 import { demoProducts } from '../src/data/demo';
+import { isAccessory } from '../src/domain/garments';
 import type { PhotoMarks } from '../src/features/fitting/photoAnalysis';
 
 const engineRoot = resolve('.tryon');
 const route = '/api/try-on';
 const maxPayload = 2_000_000;
-const accessoryCuts = new Set(['bag', 'jewelry', 'tie', 'cufflinks']);
+const legacyAccessories = new Set(['bag', 'jewelry', 'tie', 'cufflinks']);
+type Progress = { value: number; message: string };
+type RenderResult = { image?: string; error?: string; progress?: Progress };
 const python = resolve(
   engineRoot,
   process.platform === 'win32' ? 'venv/Scripts/python.exe' : 'venv/bin/python',
@@ -48,13 +51,14 @@ function validMarks(value: unknown): value is PhotoMarks {
     marks.ears.every(point) &&
     Array.isArray(marks.wrists) &&
     marks.wrists.length <= 2 &&
-    marks.wrists.every(point)
+    marks.wrists.every(point) &&
+    (marks.frame === undefined || point(marks.frame?.waist))
   );
 }
 
 export function photographicTryOn(): Plugin {
   let child: ChildProcessWithoutNullStreams | undefined;
-  let answer: ((value: { image?: string; error?: string }) => void) | undefined;
+  let answer: { finish: (value: RenderResult) => void; report: (value: Progress) => void } | undefined;
 
   function engine() {
     if (child) return child;
@@ -68,7 +72,7 @@ export function photographicTryOn(): Plugin {
     function stopped() {
       if (child !== processHandle) return;
       child = undefined;
-      answer?.({ error: 'engine_stopped' });
+      answer?.finish({ error: 'engine_stopped' });
     }
     processHandle.on('error', stopped);
     processHandle.on('close', stopped);
@@ -76,9 +80,11 @@ export function photographicTryOn(): Plugin {
     createInterface({ input: processHandle.stdout }).on('line', (line) => {
       if (child !== processHandle) return;
       try {
-        answer?.(JSON.parse(line));
+        const event = JSON.parse(line) as RenderResult;
+        if (event.progress) answer?.report(event.progress);
+        else answer?.finish(event);
       } catch {
-        answer?.({ error: 'engine_stopped' });
+        answer?.finish({ error: 'engine_stopped' });
       }
     });
     return processHandle;
@@ -109,12 +115,28 @@ export function photographicTryOn(): Plugin {
         payload += chunk.toString();
         if (payload.length > maxPayload) return json(response, 413, { error: 'photo_size' });
       }
-      const { photo, productId, marks } = JSON.parse(payload);
-      const product = demoProducts.find(({ id }) => id === productId);
+      const { photo, productId, productIds, marks } = JSON.parse(payload);
+      const ids: unknown = productIds ?? [productId];
+      if (
+        !Array.isArray(ids) ||
+        !ids.length ||
+        ids.length > 4 ||
+        ids.some((id) => typeof id !== 'string') ||
+        new Set(ids).size !== ids.length
+      ) {
+        json(response, 400, { error: 'invalid_outfit' });
+        return;
+      }
+      const products = ids.map((id) => demoProducts.find((product) => product.id === id));
+      const accessories = products.filter((product) => product && isAccessory(product.cut));
       if (
         typeof photo !== 'string' ||
         !photo.startsWith('/9j/') ||
-        !product?.image ||
+        products.some((product) => !product?.image) ||
+        (accessories.length &&
+          (products.length !== 1 ||
+            !legacyAccessories.has(accessories[0]!.cut) ||
+            !accessories[0]!.image?.startsWith('/images/model-'))) ||
         !validMarks(marks)
       ) {
         json(response, 400, { error: 'invalid_photo' });
@@ -122,7 +144,7 @@ export function photographicTryOn(): Plugin {
       }
       if (
         !existsSync(python) ||
-        (!accessoryCuts.has(product.cut) &&
+        (!accessories.length &&
           !weights.every((file) => existsSync(resolve(engineRoot, 'weights', file))))
       ) {
         json(response, 503, { error: 'engine_unavailable' });
@@ -133,29 +155,67 @@ export function photographicTryOn(): Plugin {
         return;
       }
       const worker = engine();
-      const result = await new Promise<{ image?: string; error?: string }>((resolveRender) => {
-        const timeout = setTimeout(() => {
+      const stream = request.headers.accept?.includes('application/x-ndjson');
+      if (stream) {
+        response.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
+        response.flushHeaders();
+      }
+      const result = await new Promise<RenderResult>((resolveRender) => {
+        function stop(error: string) {
           if (child === worker) child = undefined;
           worker.kill();
-          answer?.({ error: 'engine_timeout' });
-        }, 300_000);
-        answer = (value) => {
+          finish({ error });
+        }
+        function interrupted() {
+          if (!response.writableEnded) stop('cancelled');
+        }
+        const timeout = setTimeout(() => {
+          stop('engine_timeout');
+        }, 540_000);
+        function finish(value: RenderResult) {
           clearTimeout(timeout);
+          response.off('close', interrupted);
           answer = undefined;
           resolveRender(value);
+        }
+        answer = {
+          finish,
+          report: ({ value, message }) => {
+            if (stream && !response.destroyed)
+              response.write(JSON.stringify({ kind: 'progress', value, message }) + '\n');
+          },
         };
+        response.once('close', interrupted);
         worker.stdin.write(
-          JSON.stringify({ photo, asset: product.image, cut: product.cut, marks }) + '\n',
+          JSON.stringify({
+            photo,
+            marks,
+            items: products.map((product) => ({
+              name: product!.name,
+              asset: product!.image,
+              cut: product!.cut,
+            })),
+          }) + '\n',
         );
       });
-      if (result.image) {
+      if (response.destroyed) return;
+      if (stream) {
+        response.end(
+          JSON.stringify(
+            result.image
+              ? { kind: 'result', image: result.image }
+              : { kind: 'error', error: result.error },
+          ) + '\n',
+        );
+      } else if (result.image) {
         response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
         response.end(Buffer.from(result.image, 'base64'));
       } else {
         json(response, result.error === 'missing_anchor' ? 422 : 503, result);
       }
     } catch {
-      json(response, 400, { error: 'invalid_photo' });
+      if (!response.headersSent) json(response, 400, { error: 'invalid_photo' });
+      else response.end(JSON.stringify({ kind: 'error', error: 'generation_failed' }) + '\n');
     }
   }
 

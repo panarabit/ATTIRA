@@ -152,6 +152,7 @@ const bands: Partial<Record<Cut, Partial<Record<Zone, [number, number]>>>> = {
   blazer: { chest: [8, 17], waist: [5, 13], shoulder: [1, 4], sleeve: [-2, 2] },
   shirt: { chest: [6, 16], waist: [5, 15], shoulder: [0, 5], neck: [1, 3], sleeve: [-2, 3] },
   trousers: { waist: [2, 7], hip: [3, 10], thigh: [4, 12], inseam: [-2, 3] },
+  skirt: { waist: [2, 7], hip: [3, 10] },
   jumpsuit: { chest: [3, 10], waist: [2, 9], hip: [4, 12], inseam: [-2, 3] },
 };
 export function fit(product: Product, variant: Variant, body?: Body) {

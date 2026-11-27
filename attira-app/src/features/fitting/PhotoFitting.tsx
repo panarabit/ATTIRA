@@ -19,31 +19,31 @@ const analysisTimeout =
   'El análisis de la figura tardó demasiado. Vuelve a elegir la foto o continúa con medidas manuales.';
 const stages: Record<PhotoProgress, { value: number; text: string; wait: number; timeout: string }> = {
   start: {
-    value: 1,
+    value: 5,
     text: 'Iniciando el análisis…',
     wait: 8_000,
     timeout: 'El análisis no pudo iniciar. Recarga el probador y vuelve a elegir la foto.',
   },
   read: {
-    value: 2,
+    value: 22,
     text: 'Preparando la foto…',
     wait: 45_000,
     timeout: 'El navegador no terminó de leer la foto. Vuelve a elegirla desde tu dispositivo.',
   },
   load: {
-    value: 3,
+    value: 43,
     text: 'Cargando el modelo en tu dispositivo…',
     wait: 45_000,
     timeout: 'El modelo del probador tardó demasiado en cargar. Vuelve a intentarlo.',
   },
   detect: {
-    value: 4,
+    value: 67,
     text: 'Detectando la pose y los contornos…',
     wait: 18_000,
     timeout: analysisTimeout,
   },
   trace: {
-    value: 5,
+    value: 88,
     text: 'Reconstruyendo las proporciones…',
     wait: 10_000,
     timeout: analysisTimeout,
@@ -209,7 +209,7 @@ export function PhotoFitting({
         onFront(data.observation);
         setSide(undefined);
         setRevision((previous) => previous + 1);
-        setStatus('Foto frontal lista. Elige una prenda para probártela.');
+        setStatus('Foto frontal lista. Arma tu look y genera la foto.');
       } else {
         setSide(data.observation);
         setStatus('Foto lateral procesada. Revisa los contornos estimados.');
@@ -347,8 +347,10 @@ export function PhotoFitting({
       <div role="status" className="photo-status small">
         {stage ? (
           <>
-            {stages[stage].text}
-            <progress aria-label="Progreso del procesamiento" value={stages[stage].value} max={6} />
+            <span>
+              {stages[stage].text} {stages[stage].value}%
+            </span>
+            <progress aria-label="Progreso del procesamiento" value={stages[stage].value} max={100} />
           </>
         ) : (
           status

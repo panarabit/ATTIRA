@@ -20,6 +20,12 @@ export type PhotoMarks = {
   neck: Point;
   ears: Point[];
   wrists: Point[];
+  frame: {
+    sides: [PhotoSide, PhotoSide];
+    waist: Point;
+    waistWidth: number;
+    hipWidth: number;
+  };
 };
 export type SidePhoto = { view: 'side'; depths: Widths };
 export type PhotoObservation = FrontPhoto | SidePhoto;
@@ -31,7 +37,8 @@ export type PhotoResponse =
 
 export class PhotoInputError extends Error {}
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
+type PhotoSide = { shoulder: Point; hip: Point; knee: Point; ankle: Point };
 type Landmark = Point & { visibility: number; presence?: number };
 type Mask = { pixels: Float32Array; width: number; height: number };
 type PoseSide = { shoulder: Point; hip: Point; knee: Point; ankle: Point; foot: Point };

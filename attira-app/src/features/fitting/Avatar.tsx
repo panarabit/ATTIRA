@@ -29,6 +29,10 @@ export function Avatar({
     products.find((p) => p.cut === 'blazer') ??
     products.find((p) => p.cut === 'shirt');
   const pants = products.find((p) => p.cut === 'trousers');
+  const skirtProduct = products.find((p) => p.cut === 'skirt');
+  const necklace = products.find((p) => p.cut === 'necklace');
+  const bracelet = products.find((p) => p.cut === 'bracelet');
+  const earrings = products.find((p) => p.cut === 'jewelry');
   const bottomColor =
     pants?.hex ?? (top?.cut === 'suit' || top?.cut === 'jumpsuit' ? tint || top.hex : '#c7ac9d');
   const isDress = top?.cut === 'dress';
@@ -127,11 +131,34 @@ export function Avatar({
           strokeOpacity=".22"
         />
       )}
+      {!isDress && skirtProduct && (
+        <path
+          d={`M${base - waist} 184 Q${base - hips} ${hipY - 8} ${base - hips - 12} ${floor - 49} Q${base} ${floor - 37} ${base + hips + 12} ${floor - 49} Q${base + hips} ${hipY - 8} ${base + waist} 184Z`}
+          fill={tint || skirtProduct.hex}
+        />
+      )}
       {products.some((x) => x.cut === 'tie') && (
         <path d="m150 121-13-7v15l13-6 13 6v-15Z" fill="#2d2529" />
       )}
-      {products.some((x) => x.cut === 'jewelry') && (
-        <path d="M129 76v12m42-12v12" stroke="#b48c69" strokeWidth="4" strokeLinecap="round" />
+      {earrings && (
+        <path d="M129 76v12m42-12v12" stroke={earrings.hex} strokeWidth="4" strokeLinecap="round" />
+      )}
+      {necklace && (
+        <path
+          d="M135 100q15 28 30 0m-15 14v4"
+          stroke={necklace.hex}
+          strokeWidth="2.4"
+          fill="none"
+          strokeLinecap="round"
+        />
+      )}
+      {bracelet && (
+        <path
+          d={`M${base - shoulder - 30} 245h13`}
+          stroke={bracelet.hex}
+          strokeWidth="3.4"
+          strokeLinecap="round"
+        />
       )}
       {products.some((x) => x.cut === 'bag') && (
         <g transform={`translate(${base + shoulder + 4} 240)`}>

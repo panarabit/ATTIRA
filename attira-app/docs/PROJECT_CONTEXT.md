@@ -12,6 +12,6 @@ ATTIRA propone alquiler y compra de moda formal y semiformal para eventos, junto
 
 No se encontraron versiones de Marketing, Procesos, estudio de mercado, estudio económico y financiero, observaciones docentes, planificación operativa, inventario firmado ni manual gráfico para comparar o fechar aprobaciones. Tampoco se encontraron contradicciones documentales que pudieran resolverse con los archivos disponibles.
 
-El antecedente de 340 unidades se conserva como referencia histórica. El catálogo demostrativo tiene 24 modelos y 168 unidades iniciales, una de compra y otra de alquiler por cada variante. Sus cantidades, costos, cupos y tallas son ilustrativos. No representan datos del estudio financiero.
+El antecedente de 340 unidades se conserva como referencia histórica. El catálogo demostrativo tiene 38 modelos y 244 unidades iniciales, una de compra y otra de alquiler por cada variante. Sus cantidades, costos, cupos y tallas son ilustrativos. No representan datos del estudio financiero.
 
 Los perfiles, proveedores y operaciones ficticios sirven para reproducir los recorridos exigidos. Las fotos se generaron para este proyecto y el logotipo se tomó de los PNG originales `attira_logo_borgona.png` y `attira_logo_marfil.png`. `attira_empaque_v2.png` y `attira_etiquetas_v2.png` se identificaron como referencias de identidad.

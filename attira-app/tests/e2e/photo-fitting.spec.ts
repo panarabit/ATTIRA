@@ -63,10 +63,15 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
     requests.some((request) => /photoWorker|pose-detector|pose-landmark|\.wasm/.test(request.url)),
   ).toBe(false);
   const photos = await testPhotos(page);
-  const renders: { photo: string; productId: string }[] = [];
+  const renders: { photo: string; productId: string; productIds: string[] }[] = [];
+  let releaseFirst = () => {};
+  const firstRender = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
   await page.route('**/api/try-on', async (route) => {
     const render = route.request().postDataJSON();
     renders.push(render);
+    if (renders.length === 1) await firstRender;
     await route.fulfill({
       contentType: 'image/jpeg',
       body: render.productId === 'midi-azul' ? photos.side.buffer : photos.front.buffer,
@@ -78,7 +83,16 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(page.getByRole('progressbar')).toBeVisible();
   const avatar = page.locator('.try-on-photo');
   await expect(avatar).toBeVisible({ timeout: 50_000 });
+  await expect(avatar).toHaveAccessibleName('Tu foto original');
+  expect(renders).toHaveLength(0);
+  const generate = page.getByRole('button', { name: 'Generar foto', exact: true });
+  await generate.click();
+  await expect(
+    page.getByRole('progressbar', { name: 'Progreso de generación de la foto' }),
+  ).toHaveAttribute('max', '100');
+  releaseFirst();
   await expect(avatar).toHaveAccessibleName('Tu foto con Vestido Iris');
+  await expect(page.getByText(/Foto lista · 100%/)).toBeVisible();
   await expect(page.getByLabel('Hombros (cm)', { exact: true })).toHaveValue(/^\d+$/);
   const chest = page.getByLabel('Pecho o busto (cm)', { exact: true });
   await expect(chest).toHaveValue('');
@@ -127,12 +141,16 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(product.locator('option[value="vestido-olivo"]')).toHaveCount(1);
   await product.selectOption('midi-azul');
   await variant.selectOption('midi-azul-s');
+  await expect(avatar).toHaveAccessibleName('Tu foto con Vestido Iris');
+  await page.getByRole('button', { name: 'Añadir al look', exact: true }).click();
+  await generate.click();
   await expect(avatar).toHaveAccessibleName('Tu foto con Midi Azul');
   await expect(avatar).not.toHaveAttribute('src', original!);
   const blueSmall = await avatar.getAttribute('src');
   await variant.selectOption('midi-azul-l');
   await expect(avatar).toHaveAttribute('src', blueSmall!);
   expect(renders.map(({ productId }) => productId)).toEqual(['vestido-iris', 'midi-azul']);
+  expect(renders.map(({ productIds }) => productIds)).toEqual([['vestido-iris'], ['midi-azul']]);
   expect(renders[0]?.photo).toBe(renders[1]?.photo);
 
   await page.getByRole('combobox', { name: 'Filtrar por talla' }).selectOption('S');
@@ -142,11 +160,11 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(stock).toContainText('1 unidad disponible · Alquiler');
   await page.getByLabel('Fecha', { exact: true }).fill(shiftDay(today(), 9));
   await expect(stock).toContainText('Sin disponibilidad · Alquiler');
-  await expect(page.getByRole('button', { name: 'Añadir al look' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Añadir para probar' })).toBeEnabled();
   await page.getByRole('combobox', { name: 'Modalidad', exact: true }).selectOption('buy');
   await expect(stock).toContainText('1 unidad disponible · Compra');
   await expect(page.getByRole('button', { name: 'Añadir al look' })).toBeEnabled();
-  await expect(avatar).toHaveAccessibleName('Tu foto con Vestido Iris');
+  await expect(avatar).toHaveAccessibleName('Tu foto con Midi Azul');
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -206,11 +224,46 @@ test('ajusta una foto de teléfono de 48 MP y más de 15 MB y abre HEIC', async 
 
   const heic = await readFile(new URL('../fixtures/fitting-front.heic', import.meta.url));
   await upload.setInputFiles({ name: 'foto-del-telefono.heic', mimeType: 'image/heic', buffer: heic });
-  await expect(page.getByText('Foto frontal lista. Elige una prenda para probártela.')).toBeVisible({
+  await expect(page.getByText('Foto frontal lista. Arma tu look y genera la foto.')).toBeVisible({
     timeout: 25_000,
   });
   await expect(figure).toBeVisible();
   await expect(page.locator('.photo-fitting [role=alert]')).toHaveCount(0);
+});
+
+test('compone blusa, falda, aretes y collar en la misma foto sin servidor de IA', async ({ page }) => {
+  await page.goto('/probador-virtual');
+  const photos = await testPhotos(page);
+  await page.route('**/api/try-on', (route) => route.fulfill({ status: 404 }));
+  await page.getByRole('button', { name: 'Probar con mi foto' }).click();
+  await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
+  await page.getByLabel('Foto frontal', { exact: true }).setInputFiles(photos.front);
+  const picture = page.locator('.try-on-photo');
+  await expect(picture).toHaveAccessibleName('Tu foto original', { timeout: 30_000 });
+  const generate = page.getByRole('button', { name: 'Generar foto', exact: true });
+  await expect(generate).toBeDisabled();
+  const layers = new Set<string>();
+  page.on('response', (response) => {
+    if (response.ok() && response.url().includes('/images/catalog/'))
+      layers.add(new URL(response.url()).pathname);
+  });
+  const original = await picture.getAttribute('src');
+  const products = ['blusa-almendra', 'falda-terracota', 'aretes-aro', 'collar-perla'];
+  for (const product of products) {
+    await page.getByLabel('Prenda o accesorio').selectOption(product);
+    await page.getByRole('button', { name: 'Añadir al look', exact: true }).click();
+  }
+  await expect(picture).toHaveAttribute('src', original!);
+  await generate.click();
+  await expect(picture).toHaveAccessibleName(
+    'Tu foto con Blusa Almendra, Falda Terracota, Aretes Aro Dorado, Collar Perla',
+  );
+  await expect(picture).not.toHaveAttribute('src', original!);
+  await expect(page.getByText('Foto lista · 100% · Montaje orientativo')).toBeVisible();
+  await expect(page.getByText(/El resultado incluye piezas ilustradas|Sin punto visible/)).toHaveCount(
+    0,
+  );
+  for (const product of products) expect(layers.has('/images/catalog/' + product + '.webp')).toBe(true);
 });
 
 test('reanuda la misma foto cuando el trabajador de análisis queda sin responder', async ({ page }) => {

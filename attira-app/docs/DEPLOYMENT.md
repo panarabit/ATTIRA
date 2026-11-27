@@ -22,4 +22,4 @@ Publica el código de la aplicación en el repositorio autorizado. Importa el re
 
 Las reglas `public/_redirects` y `public/_headers` se copian a la compilación y funcionan en ambos métodos. Para actualizar un sitio manual, vuelve a generar `dist` y súbelo en ese mismo proyecto. Para recuperar, elige un deploy anterior en Netlify y publícalo. Restablecer los datos demo de un navegador es independiente del deploy. [Publicación de producción](https://docs.netlify.com/deploy/deploy-types/production-deploy/)
 
-**Estado de entrega.** La app queda compilada para publicación. La URL pública queda pendiente de acceso autorizado a Netlify.
+La demostración pública usa el proyecto `attira-rd`. El código del probador se mantiene en la rama `codex/probador-3d` y la compilación se publica en el mismo proyecto Netlify. [Probador público](https://attira-rd.netlify.app/probador-virtual)

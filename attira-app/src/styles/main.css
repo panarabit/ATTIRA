@@ -810,6 +810,13 @@
   .product-picture > a:hover img {
     transform: scale(1.035);
   }
+  .product-picture img.catalog-cutout,
+  .detail-image img.catalog-cutout,
+  .small-product img.catalog-cutout {
+    object-fit: contain;
+    padding: 11%;
+    background: radial-gradient(ellipse at 50% 38%, #f7efe2, #e9d8c5);
+  }
   .product-picture .tier {
     position: absolute;
     top: 12px;
@@ -1413,25 +1420,6 @@
   .photo-fitting details .form-grid {
     margin-top: 10px;
   }
-  .fitting-preview-product {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    margin-bottom: 11px;
-    padding: 8px;
-    text-align: left;
-    border: 1px solid #dbc4af;
-    border-radius: 3px;
-    background: var(--white);
-    font-size: 0.86rem;
-    line-height: 1.4;
-  }
-  .fitting-preview-product img {
-    width: 49px;
-    height: 55px;
-    object-fit: cover;
-    border-radius: 2px;
-  }
   .photographic-try-on {
     display: grid;
     gap: 8px;
@@ -1445,9 +1433,34 @@
     background: var(--ivory);
     border-radius: 3px;
   }
-  .fitting-preview-product small {
+  .photo-render-controls {
+    display: grid;
+    gap: 8px;
+  }
+  .photo-render-controls .button {
+    width: min(100%, 17rem);
+    justify-self: center;
+  }
+  .photo-render-progress {
+    padding: 8px 10px;
+    border: 1px solid #dbc4af;
+    border-radius: 5px;
+    background: var(--white);
+  }
+  .photo-render-progress > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    color: var(--wine);
+    font-size: 0.82rem;
+  }
+  .photo-render-progress progress {
     display: block;
-    color: var(--muted);
+    width: 100%;
+    height: 9px;
+    margin-top: 7px;
+    accent-color: var(--wine);
   }
   .fitting-preview-link {
     width: fit-content;

@@ -1,5 +1,5 @@
 import type { State } from '../domain/types';
-import { seed } from './demo';
+import { extendDemoInventory, seed } from './demo';
 
 export interface Repository {
   read(): State;
@@ -16,7 +16,7 @@ export class LocalRepository implements Repository {
       const state = JSON.parse(raw) as State;
       if (!Array.isArray(state.products) || !Array.isArray(state.units) || !state.customers)
         return seed();
-      return state;
+      return extendDemoInventory(state);
     } catch {
       return seed();
     }
