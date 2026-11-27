@@ -1155,75 +1155,70 @@ function addSculptedHair(
   const displaced = scratchHairDisplaced;
   const hairNormals = scratchHairNormals;
 
-  const hairMat = fabricMaterial('#2b1d19', '', {
-    roughness: 0.72,
-    sheen: 0.46,
-    sheenRoughness: 0.52,
+  const hairMat = fabricMaterial('#30211b', '', {
+    roughness: 0.8,
+    sheen: 0.27,
+    sheenRoughness: 0.72,
     clearcoat: 0,
+    polygonOffset: false,
   });
 
-  // Exact ear centers measured on MakeHuman female (z=+0.47, top=0.9364) and male (z=+0.76, top=0.9411)
-  const earCenterZ = d.soft ? 0.48 : 0.76;
-  const earHalfWidthZ = d.soft ? 1.48 : 1.52;
+  const earCenterZ = d.soft ? 0.5 : 0.78;
 
   const hairField: Field = (x, y, z) => {
     const absX = Math.abs(x);
-    // Smooth longitudinal progression from nape (z=-5.8) to forehead (z=+8.8)
-    const zProg = smoothstep(-5.8, 8.6, z);
+    const zProg = smoothstep(-5.8, 8.8, z);
 
     if (d.soft) {
-      // Extend the bob behind the ears and taper it at the nape.
-      const baseCurve = mix(0.873, 0.952, zProg ** 0.72);
-      const sideLat = smoothstep(5.8, 7.2, absX);
-      // Lift ONLY directly over the anatomical ear [z = -0.8..+1.8], NEVER behind the ear!
-      const overEar = sideLat * Math.exp(-(((z - earCenterZ) / earHalfWidthZ) ** 2)) * 0.022;
-      // Gentle salon side-part curve across forehead (part at x = -2.3 cm)
-      const foreMask = smoothstep(4.2, 8.5, z) * (1 - smoothstep(4.8, 7.2, absX));
-      const partDip = foreMask * (-0.005 * Math.cos(((x + 2.3) / 4.2) * Math.PI * 0.75));
-      return y - (baseCurve + overEar + partDip);
+      const forehead = mix(0.915, 0.955, smoothstep(0.2, 9.3, z));
+      const behindEar = 1 - smoothstep(-3.7, 0.35, z);
+      const baseCurve = mix(forehead, 0.885 + 0.004 * smoothstep(3, 6.4, absX), behindEar);
+      const sideLat = smoothstep(5.4, 7.4, absX);
+      const overEar = sideLat * (1 - smoothstep(0.7, 3.2, Math.abs(z - earCenterZ))) * 0.027;
+      const templeLift =
+        smoothstep(4.6, 6.8, absX) * smoothstep(1.4, 3.5, z) * (1 - smoothstep(5.6, 8.4, z)) * 0.012;
+      const partSweep = smoothstep(4.6, 9.0, z) * smoothstep(-4.8, 4.8, x) * 0.009;
+      return y - (baseCurve + overEar + templeLift + partSweep);
     }
 
-    // Male: clean barbershop taper nape (0.900) -> covered mastoid behind ear -> crisp arch over ear -> masculine temples
-    const baseCurve = mix(0.9, 0.957, zProg ** 0.88);
-    const sideLat = smoothstep(6.0, 7.5, absX);
-    const overEar = sideLat * Math.exp(-(((z - earCenterZ) / earHalfWidthZ) ** 2)) * 0.023;
-    const templeCorner = smoothstep(4.5, 8.2, z) * Math.exp(-(((absX - 5.1) / 1.45) ** 2)) * 0.0065;
-    return y - (baseCurve + overEar + templeCorner);
+    const baseCurve = mix(0.907, 0.957, zProg);
+    const sideLat = smoothstep(5.1, 7.6, absX);
+    const overEar = sideLat * (1 - smoothstep(0.85, 3.8, Math.abs(z - earCenterZ))) * 0.018;
+    const sideburnDrop = sideLat * Math.exp(-(((z - 4.0) / 1.8) ** 2)) * -0.0035;
+    const templePeak = smoothstep(4.8, 9.1, z) * Math.exp(-(((absX - 4.9) / 2.1) ** 2)) * 0.0045;
+    return y - (baseCurve + overEar + sideburnDrop + templePeak);
   };
 
   const hairThickness = (x: number, y: number, z: number, dVal: number) => {
-    const edgeRamp = smoothstep(0, 0.024, dVal);
+    const edgeRamp = smoothstep(0, 0.02, dVal);
     if (d.soft) {
-      const crownLift = smoothstep(0.935, 0.985, y) * 1.18 + smoothstep(0.905, 0.955, y) * 0.52;
-      const behindEar = 1 - smoothstep(-5.6, -1.1, z);
-      const backVolume = behindEar * (1 - smoothstep(0.918, 0.972, y)) * 1.15;
-      // Defined side-part groove at x = -2.35 cm on upper/front crown
-      const partLineX = -2.35 + (0.985 - y) * 0.65;
-      const partMask = smoothstep(0.946, 0.968, y) * smoothstep(-3.0, 2.5, z);
-      const partGroove = -0.62 * Math.exp(-(((x - partLineX) / 0.52) ** 2)) * partMask;
-      const sweepSwell = 0.34 * Math.exp(-(((x - (partLineX + 2.4)) / 2.6) ** 2)) * partMask;
-      // Follow the sweep of the side part into the back of the bob.
-      const angleAround = Math.atan2(x - partLineX * 0.4, z + 3.5);
+      const frontFlatten = 1 - smoothstep(3.5, 9.5, z) * 0.65;
+      const crownLift = smoothstep(0.955, 0.995, y) * 0.62 * frontFlatten;
+      const backBlend = (1 - smoothstep(-4.5, 0.5, z)) * smoothstep(0.91, 0.965, y) * 0.42;
+      const partGroove =
+        -0.28 *
+        Math.exp(-(((x + 1.8) / 0.42) ** 2)) *
+        smoothstep(0.955, 0.985, y) *
+        smoothstep(-2.0, 4.0, z);
+      const flow = x * 2.8 + z * 0.5 + x * (y - 0.93) * 8;
       const strands =
-        (0.11 * Math.sin(angleAround * 18 + y * 14) + 0.05 * Math.sin(angleAround * 37 - z * 0.8)) *
-        smoothstep(0.008, 0.03, dVal);
-      return (
-        0.08 +
-        edgeRamp * Math.max(0.22, 0.38 + crownLift + backVolume + partGroove + sweepSwell + strands)
-      );
+        (0.055 * Math.sin(flow) + 0.022 * Math.sin(flow * 1.9)) * smoothstep(0.01, 0.03, dVal);
+      const nape = (1 - smoothstep(-4.3, -0.5, z)) * (1 - smoothstep(0.909, 0.974, y));
+      const bob = nape * (0.76 + 0.72 * smoothstep(0.886, 0.917, y));
+      return 0.06 + bob + edgeRamp * Math.max(0.14, 0.24 + crownLift + backBlend + partGroove + strands);
     }
 
-    // Male tailored taper crop: close fade at sides/nape, fuller textured quiff on top & front
-    const topFade = smoothstep(0.94, 0.976, y);
-    const frontQuiff = smoothstep(2.5, 9.5, z) * smoothstep(0.952, 0.975, y) * 0.48;
+    const frontRestraint = 1 - smoothstep(5.5, 11.0, z) * 0.52;
+    const topFade = smoothstep(0.948, 0.984, y) * frontRestraint;
+    const crownQuiff = smoothstep(1.5, 7.5, z) * smoothstep(0.968, 0.99, y) * 0.24;
     const partGroove =
-      -0.28 *
-      Math.exp(-(((x + 3.1) / 0.55) ** 2)) *
-      smoothstep(0.958, 0.978, y) *
-      smoothstep(-1.0, 4.0, z);
-    const strands =
-      (0.085 * Math.sin(x * 2.4 + z * 0.65) + 0.04 * Math.sin(x * 5.1 - z * 1.1)) * topFade * edgeRamp;
-    return 0.07 + edgeRamp * (0.2 + topFade * 1.18 + frontQuiff + partGroove + strands);
+      -0.18 *
+      Math.exp(-(((x + 3.0) / 0.48) ** 2)) *
+      smoothstep(0.962, 0.985, y) *
+      smoothstep(-1.0, 5.0, z);
+    const flow = x * 3.15 + z * 0.42 + x * z * 0.025;
+    const strands = (0.046 * Math.sin(flow) + 0.018 * Math.sin(flow * 1.85)) * topFade * edgeRamp;
+    return 0.06 + edgeRamp * (0.14 + topFade * 0.54 + crownQuiff + partGroove + strands);
   };
 
   // Clear normals for hair vertices, displace scalp into 3D hair volume, then recompute TRUE sculpted normals!
