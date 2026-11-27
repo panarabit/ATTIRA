@@ -18,9 +18,13 @@ export function FittingReport({
   const selectedFit = fit(product, variant, body);
   const evidence = recommendation?.rows.filter((row) => row.gap !== undefined);
   const selectedEvidence = selectedFit.rows.filter((row) => row.gap !== undefined);
+  const activePreference = body?.preference ?? 'Regular';
   return (
     <div className="fit-report">
-      <h3>Recomendación de talla</h3>
+      <div className="subheading">
+        <h3>Recomendación de talla</h3>
+        <span className="status-label">Ajuste: {activePreference}</span>
+      </div>
       <p role="status" className={recommendation ? undefined : 'muted'}>
         {recommendation ? (
           <>

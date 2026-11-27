@@ -1,8 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarDays, Heart, LogOut, ScanLine, ShieldCheck, UserRound } from 'lucide-react';
+import { CalendarDays, Heart, LogOut, ScanLine, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useApp } from '../../app/store';
+import {
+  authenticateDemo,
+  demoCredentials,
+  resolvePostLoginDestination,
+  sanitizeReturnTo,
+} from '../../app/auth';
+import { returnToKey, useApp } from '../../app/store';
 import { Empty, Logo, PageHeading, ProductCard } from '../../components/ui';
 import { accounts } from '../../data/demo';
 import { dayLabel, money, today, totalFor } from '../../domain/rules';
@@ -14,87 +20,291 @@ import { encodeLines } from '../fitting/Fitting';
 export function Login() {
   const { state } = useLocation();
   const nav = useNavigate();
-  const { signIn, account, reset } = useApp();
-  const handle = (id: string) => {
-    signIn(id);
-    const current = accounts.find((x) => x.id === id);
-    const returnTo: unknown = state?.returnTo;
-    const valid =
-      typeof returnTo === 'string' &&
-      returnTo.startsWith('/') &&
-      !returnTo.startsWith('//') &&
-      !returnTo.includes('\\');
-    nav(
-      current?.role === 'customer'
-        ? valid && !returnTo.startsWith('/admin')
-          ? returnTo
-          : '/mi-cuenta'
-        : valid && returnTo.startsWith('/admin')
-          ? returnTo
-          : '/admin',
-      { replace: true },
-    );
+  const { signIn, signOut, account, reset, notify } = useApp();
+  const stateReturnTo = sanitizeReturnTo((state as { returnTo?: unknown } | null)?.returnTo);
+  const [customerEmail, setCustomerEmail] = useState('lucia@demo.attira.do');
+  const [customerCode, setCustomerCode] = useState('attira-cliente');
+  const [customerError, setCustomerError] = useState('');
+  const [adminEmail, setAdminEmail] = useState('admin@demo.attira.do');
+  const [adminCode, setAdminCode] = useState('attira-admin');
+  const [adminError, setAdminError] = useState('');
+
+  useEffect(() => {
+    if (stateReturnTo) sessionStorage.setItem(returnToKey, stateReturnTo);
+  }, [stateReturnTo]);
+
+  const pendingDestination = stateReturnTo ?? sanitizeReturnTo(sessionStorage.getItem(returnToKey));
+
+  const enter = (id: string) => {
+    const target = signIn(id);
+    sessionStorage.removeItem(returnToKey);
+    nav(resolvePostLoginDestination(target, pendingDestination), { replace: true });
   };
+
+  function submitCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const matched = authenticateDemo('customer', customerEmail, customerCode);
+    if (!matched) {
+      setCustomerError('Usa una cuenta ficticia de cliente válida (ej. lucia@demo.attira.do).');
+      return;
+    }
+    setCustomerError('');
+    enter(matched.id);
+  }
+
+  function submitAdmin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const matched = authenticateDemo('admin', adminEmail, adminCode);
+    if (!matched) {
+      setAdminError('Usa una cuenta ficticia administrativa válida (ej. admin@demo.attira.do).');
+      return;
+    }
+    setAdminError('');
+    enter(matched.id);
+  }
+
+  const customerAccounts = accounts.filter((x) => x.role === 'customer');
+  const operationalAccounts = accounts.filter((x) => !['admin', 'customer', 'visitor'].includes(x.role));
+
   return (
-    <div className="container content-page slim">
-      <Logo lockup />
-      <PageHeading
-        eyebrow="ACCESO DE DEMOSTRACIÓN"
-        title="Entra a ATTIRA"
-        summary="Elige un perfil ficticio para recorrer la experiencia de cliente o de operaciones."
-      />
-      <div className="panel form-stack">
-        <div className="subheading">
-          <UserRound size={22} />
-          <h2>Experiencia de cliente</h2>
-        </div>
-        <div className="inline-actions">
-          {accounts
-            .filter((x) => x.role === 'customer')
-            .map((x) => (
-              <button type="button" className="button primary" onClick={() => handle(x.id)} key={x.id}>
-                Entrar como {x.name}
-              </button>
-            ))}
-        </div>
-        <div className="divider" />
-        <div className="subheading">
-          <ShieldCheck size={21} />
-          <h2>ATTIRA Admin</h2>
-        </div>
-        <div className="inline-actions">
-          <button className="button outline" type="button" onClick={() => handle('staff-admin')}>
-            Entrar como Administración
-          </button>
-        </div>
-        <details>
-          <summary>Probar un rol operativo</summary>
-          <div className="inline-actions">
-            {accounts
-              .filter((x) => !['admin', 'customer'].includes(x.role))
-              .map((x) => (
-                <button type="button" className="button outline" key={x.id} onClick={() => handle(x.id)}>
-                  {x.name}
-                </button>
-              ))}
+    <div className="login-shell">
+      <div className="container login-page">
+        <header className="login-hero">
+          <div className="login-brand-column">
+            <Logo lockup />
+            <p className="eyebrow">MODO DEMOSTRACIÓN · NAVEGADOR LOCAL</p>
+            <h1>Tu entrada a ATTIRA</h1>
+            <p className="login-lead">
+              Explora la colección formal, el probador virtual 3D y la operación del showroom en Gran
+              Santo Domingo. Este acceso funciona localmente en tu navegador con cuentas y datos
+              ficticios de demostración.
+            </p>
+            {pendingDestination && (
+              <p className="login-destination-hint" role="status">
+                <Sparkles size={16} aria-hidden="true" />
+                <span>
+                  Ruta solicitada: <code>{pendingDestination}</code>. Se abrirá automáticamente si el
+                  perfil elegido tiene permiso.
+                </span>
+              </p>
+            )}
+            {account.role !== 'visitor' && (
+              <div className="login-active-session" role="status">
+                <span>
+                  Sesión activa: <strong>{account.name}</strong>
+                </span>
+                <div className="inline-actions">
+                  <Link
+                    className="button outline"
+                    to={account.role === 'customer' ? '/catalogo' : '/admin'}
+                  >
+                    {account.role === 'customer' ? 'Ir al catálogo' : 'Ir al panel'}
+                  </Link>
+                  <button
+                    className="link-button"
+                    type="button"
+                    onClick={() => {
+                      signOut();
+                      notify('Sesión finalizada.');
+                      nav('/login', { replace: true });
+                    }}
+                  >
+                    <LogOut size={16} aria-hidden="true" /> Cerrar sesión
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-        </details>
-        <p className="muted small">
-          Sesión de esta pestaña. Los registros son ficticios y se conservan en este navegador.
-        </p>
-        <div className="inline-actions">
-          {account.role !== 'visitor' && (
-            <button
-              className="link-button"
-              type="button"
-              onClick={() => {
-                signIn('visitor');
-                nav('/');
-              }}
-            >
-              Cerrar sesión
-            </button>
-          )}
+          <div className="login-editorial" aria-hidden="true">
+            <img src="/images/editorial.jpg" alt="" />
+            <span>
+              ATTIRA <i /> GRAN SANTO DOMINGO
+            </span>
+          </div>
+        </header>
+
+        <div className="login-entries" role="region" aria-label="Entradas de demostración">
+          <section className="panel login-card" aria-labelledby="entry-customer-heading">
+            <div className="login-card-header">
+              <span className="login-badge">ENTRADA CLIENTES</span>
+              <div className="subheading">
+                <UserRound size={22} aria-hidden="true" />
+                <h2 id="entry-customer-heading">Soy cliente</h2>
+              </div>
+              <p className="muted small">
+                Entra al catálogo, usa el probador 3D o con tu foto, guarda looks y gestiona tu cuenta.
+              </p>
+            </div>
+
+            <div className="login-quick-box">
+              <p className="login-quick-title">Entrada rápida con cuenta de prueba</p>
+              <div className="login-quick-grid">
+                {customerAccounts.map((item) => {
+                  const cred = demoCredentials.find((c) => c.accountId === item.id);
+                  return (
+                    <div className="login-quick-item" key={item.id}>
+                      <button
+                        type="button"
+                        className="button primary login-quick-btn"
+                        onClick={() => enter(item.id)}
+                      >
+                        Entrar como {item.name}
+                      </button>
+                      {cred && <small className="muted">{cred.email}</small>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <form className="form-stack login-form" onSubmit={submitCustomer} noValidate>
+              <p className="small muted">O accede con credenciales ficticias de cliente:</p>
+              <div className="form-grid">
+                <label>
+                  Correo demo de cliente
+                  <input
+                    type="email"
+                    autoComplete="off"
+                    value={customerEmail}
+                    aria-invalid={!!customerError || undefined}
+                    onChange={(event) => {
+                      setCustomerEmail(event.currentTarget.value);
+                      setCustomerError('');
+                    }}
+                  />
+                </label>
+                <label>
+                  Clave ficticia
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={customerCode}
+                    aria-invalid={!!customerError || undefined}
+                    onChange={(event) => {
+                      setCustomerCode(event.currentTarget.value);
+                      setCustomerError('');
+                    }}
+                  />
+                </label>
+              </div>
+              {customerError && (
+                <p role="alert" className="field-error small">
+                  {customerError}
+                </p>
+              )}
+              <div className="inline-actions">
+                <button type="submit" className="button outline">
+                  Acceder en Soy cliente
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="panel login-card login-card-admin" aria-labelledby="entry-admin-heading">
+            <div className="login-card-header">
+              <span className="login-badge">OPERACIONES Y SHOWROOM</span>
+              <div className="subheading">
+                <ShieldCheck size={22} aria-hidden="true" />
+                <h2 id="entry-admin-heading">Administración</h2>
+              </div>
+              <p className="muted small">
+                Entra directamente al panel operativo para gestionar catálogo, inventario, citas y ATTIRA
+                Care según tu rol.
+              </p>
+            </div>
+
+            <div className="login-quick-box">
+              <p className="login-quick-title">Entrada rápida con cuenta de prueba</p>
+              <div className="login-quick-grid">
+                <div className="login-quick-item">
+                  <button
+                    className="button primary login-quick-btn"
+                    type="button"
+                    onClick={() => enter('staff-admin')}
+                  >
+                    Entrar como Administración
+                  </button>
+                  <small className="muted">admin@demo.attira.do · Acceso total</small>
+                </div>
+                <div className="login-quick-item">
+                  <button
+                    className="button outline login-quick-btn"
+                    type="button"
+                    onClick={() => enter('staff-stock')}
+                  >
+                    Entrar como Inventario
+                  </button>
+                  <small className="muted">inventario@demo.attira.do · Catálogo y stock</small>
+                </div>
+              </div>
+              <details className="login-roles-details">
+                <summary>Otros roles operativos de prueba</summary>
+                <div className="inline-actions">
+                  {operationalAccounts
+                    .filter((item) => item.id !== 'staff-stock')
+                    .map((item) => (
+                      <button
+                        type="button"
+                        className="button outline"
+                        key={item.id}
+                        onClick={() => enter(item.id)}
+                      >
+                        {item.name}
+                      </button>
+                    ))}
+                </div>
+              </details>
+            </div>
+
+            <form className="form-stack login-form" onSubmit={submitAdmin} noValidate>
+              <p className="small muted">O accede con credenciales ficticias administrativas:</p>
+              <div className="form-grid">
+                <label>
+                  Correo demo administrativo
+                  <input
+                    type="email"
+                    autoComplete="off"
+                    value={adminEmail}
+                    aria-invalid={!!adminError || undefined}
+                    onChange={(event) => {
+                      setAdminEmail(event.currentTarget.value);
+                      setAdminError('');
+                    }}
+                  />
+                </label>
+                <label>
+                  Clave ficticia
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={adminCode}
+                    aria-invalid={!!adminError || undefined}
+                    onChange={(event) => {
+                      setAdminCode(event.currentTarget.value);
+                      setAdminError('');
+                    }}
+                  />
+                </label>
+              </div>
+              {adminError && (
+                <p role="alert" className="field-error small">
+                  {adminError}
+                </p>
+              )}
+              <div className="inline-actions">
+                <button type="submit" className="button outline">
+                  Acceder en Administración
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <footer className="login-footer">
+          <p className="muted small">
+            Entorno de demostración en el navegador: las cuentas, contraseñas de muestra y operaciones
+            son ficticias y se guardan únicamente en esta sesión local, sin credenciales reales.
+          </p>
           <button
             className="link-button"
             type="button"
@@ -105,7 +315,7 @@ export function Login() {
           >
             Restablecer datos demo
           </button>
-        </div>
+        </footer>
       </div>
     </div>
   );
@@ -149,7 +359,7 @@ export default function AccountPage() {
   );
 }
 function AccountTab({ tab }: { tab: string }) {
-  const { state, account, customer, signIn, run, notify } = useApp();
+  const { state, account, customer, signOut, run, notify } = useApp();
   const nav = useNavigate();
   const [body, setBody] = useState<Body | undefined>(customer.body);
   const [name, setName] = useState(customer.name ?? '');
@@ -350,9 +560,9 @@ function AccountTab({ tab }: { tab: string }) {
                   return true;
                 }).then((ok) => {
                   if (ok) {
-                    signIn('visitor');
+                    signOut();
                     notify('Datos del perfil eliminados.');
-                    nav('/');
+                    nav('/login', { replace: true });
                   }
                 });
             }}
@@ -363,8 +573,9 @@ function AccountTab({ tab }: { tab: string }) {
             type="button"
             className="link-button"
             onClick={() => {
-              signIn('visitor');
-              nav('/');
+              signOut();
+              notify('Sesión finalizada.');
+              nav('/login', { replace: true });
             }}
           >
             Cerrar sesión
@@ -488,6 +699,7 @@ export function Favorites() {
   const { account, state, customer, run } = useApp();
   if (account.role === 'visitor')
     return <Navigate to="/login" state={{ returnTo: '/favoritos' }} replace />;
+  if (account.role !== 'customer') return <Navigate to="/admin" replace />;
   return (
     <div className="container content-page">
       <PageHeading

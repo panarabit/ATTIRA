@@ -16,7 +16,15 @@ const labels: Partial<Record<Zone, string>> = {
   hip: 'Rodea la parte más amplia de la cadera.',
   shoulder: 'Mide de un extremo del hombro al otro.',
 };
-const preferenceValues: FitPreference[] = ['Regular', 'Entallado', 'Holgado'];
+const preferenceValues: FitPreference[] = ['Entallado', 'Regular', 'Holgado'];
+const preferenceDescriptions: Record<FitPreference, string> = {
+  Entallado:
+    'Ceñido a la silueta: acerca la tela al torso, cintura y cadera en el maniquí 3D y reduce la holgura objetivo (−1 a −2 cm).',
+  Regular:
+    'Caída clásica equilibrada: holgura estándar en el maniquí 3D para moverte con comodidad durante el evento.',
+  Holgado:
+    'Caída amplia y suelta: da más aire al torso y mayor vuelo a faldas y pantalones en 3D (+2 cm de holgura).',
+};
 function FitPreferenceField({
   value,
   onChange,
@@ -25,14 +33,30 @@ function FitPreferenceField({
   onChange: (value: FitPreference) => void;
 }) {
   return (
-    <label>
-      Preferencia de ajuste
-      <select value={value} onChange={(event) => onChange(event.currentTarget.value as FitPreference)}>
-        {preferenceValues.map((x) => (
-          <option key={x}>{x}</option>
+    <div className="fit-preference-box">
+      <label>
+        Preferencia de ajuste
+        <select value={value} onChange={(event) => onChange(event.currentTarget.value as FitPreference)}>
+          {preferenceValues.map((x) => (
+            <option key={x} value={x}>
+              {x === 'Entallado'
+                ? 'Entallado · Ceñido al cuerpo'
+                : x === 'Holgado'
+                  ? 'Holgado · Amplio y fluido'
+                  : 'Regular · Corte clásico'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="fit-preference-pills" role="group" aria-label="Selector rápido de ajuste">
+        {preferenceValues.map((item) => (
+          <button key={item} type="button" aria-pressed={value === item} onClick={() => onChange(item)}>
+            {item}
+          </button>
         ))}
-      </select>
-    </label>
+      </div>
+      <p className="muted small fit-preference-note">{preferenceDescriptions[value]}</p>
+    </div>
   );
 }
 

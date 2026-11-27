@@ -1,5 +1,13 @@
-import { Activity, CalendarDays, ClipboardList, Package, ShieldCheck, Truck } from 'lucide-react';
-import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom';
+import {
+  Activity,
+  CalendarDays,
+  ClipboardList,
+  LogOut,
+  Package,
+  ShieldCheck,
+  Truck,
+} from 'lucide-react';
+import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../../app/store';
 import { Empty, PageHeading } from '../../components/ui';
 import { accounts } from '../../data/demo';
@@ -10,22 +18,33 @@ import { Inventory, Products } from './Stock';
 import { AlterationsAdmin, AppointmentsAdmin, CareAdmin, OrdersAdmin } from './Work';
 
 export default function Admin() {
-  const { account } = useApp();
+  const { account, signOut, notify } = useApp();
   const location = useLocation();
+  const navigate = useNavigate();
   const { tab } = useParams();
   const selected = tab ?? 'dashboard';
   if (account.role === 'visitor')
-    return <Navigate to="/login" state={{ returnTo: location.pathname }} replace />;
+    return <Navigate to="/login" state={{ returnTo: location.pathname + location.search }} replace />;
   if (!canAccess(account.role, selected))
     return (
-      <div className="container content-page">
+      <div className="container content-page" role="alert">
         <PageHeading
+          eyebrow="PERMISO DENEGADO"
           title="Acceso restringido"
-          summary="Esta cuenta no tiene permiso para esta sección de ATTIRA Admin."
+          summary={
+            account.role === 'customer'
+              ? 'Tu sesión actual corresponde a un perfil de cliente y no tiene acceso a las rutas administrativas de ATTIRA.'
+              : 'Esta cuenta operativa no tiene permiso para abrir esta sección de ATTIRA Admin.'
+          }
         />
-        <Link className="button outline" to={account.role === 'customer' ? '/mi-cuenta' : '/admin'}>
-          Volver al inicio de mi cuenta
-        </Link>
+        <div className="inline-actions">
+          <Link className="button primary" to={account.role === 'customer' ? '/catalogo' : '/admin'}>
+            {account.role === 'customer' ? 'Volver al catálogo' : 'Volver a mi panel'}
+          </Link>
+          <Link className="button outline" to="/login">
+            Cambiar de perfil
+          </Link>
+        </div>
       </div>
     );
   return (
@@ -47,9 +66,22 @@ export default function Admin() {
                 </NavLink>
               ))}
           </nav>
-          <Link to="/login" className="text-link">
-            Cambiar de perfil
-          </Link>
+          <div className="admin-sidebar-actions">
+            <Link to="/login" className="text-link">
+              Cambiar de perfil
+            </Link>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                signOut();
+                notify('Sesión finalizada.');
+                navigate('/login', { replace: true });
+              }}
+            >
+              <LogOut size={15} aria-hidden="true" /> Cerrar sesión
+            </button>
+          </div>
         </aside>
         <section className="admin-content" key={selected}>
           {selected === 'dashboard' ? (

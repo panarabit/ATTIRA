@@ -8,6 +8,13 @@ test.use({ ...devices['Pixel 7'], actionTimeout: 10_000 });
 
 const detectorGraph = /\/assets\/pose-detector-[^/]+\.json$/;
 
+async function openFitting(page: Page, path = '/probador-virtual') {
+  await page.goto(path);
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole('button', { name: 'Entrar como Cliente Lucía', exact: true }).click();
+  await expect(page).toHaveURL(/\/probador-virtual/);
+}
+
 async function testPhotos(page: Page, large = false) {
   const fixture = await readFile(new URL('../fixtures/fitting-poses.png', import.meta.url));
   const photos = await page.evaluate(
@@ -53,7 +60,10 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   context.on('request', (request) => {
     requests.push({ url: request.url(), method: request.method(), body: request.postDataBuffer() });
   });
-  await page.goto('/probador-virtual?p=vestido-iris&v=vestido-iris-s&date=' + shiftDay(today(), 4));
+  await openFitting(
+    page,
+    '/probador-virtual?p=vestido-iris&v=vestido-iris-s&date=' + shiftDay(today(), 4),
+  );
   const manualWaist = page.getByRole('slider', { name: 'Cintura', exact: true });
   await manualWaist.fill('72');
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
@@ -134,15 +144,14 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(evidence).toContainText('Tú 103 cm · Prenda 94 cm');
 
   const original = await avatar.getAttribute('src');
-  const product = page.getByRole('combobox', { name: 'Prenda o accesorio', exact: true });
+  const product = page.getByLabel('Conjunto completo');
   const variant = page.getByRole('combobox', { name: 'Talla', exact: true });
   await page.getByRole('combobox', { name: 'Categoría', exact: true }).selectOption('Mujer');
   await expect(product.locator('option[value="esmoquin-medianoche"]')).toHaveCount(0);
   await expect(product.locator('option[value="vestido-olivo"]')).toHaveCount(1);
   await product.selectOption('midi-azul');
   await variant.selectOption('midi-azul-s');
-  await expect(avatar).toHaveAccessibleName('Tu foto con Vestido Iris');
-  await page.getByRole('button', { name: 'Añadir al look', exact: true }).click();
+  await expect(avatar).toHaveAccessibleName('Tu foto original');
   await generate.click();
   await expect(avatar).toHaveAccessibleName('Tu foto con Midi Azul');
   await expect(avatar).not.toHaveAttribute('src', original!);
@@ -160,11 +169,9 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   await expect(stock).toContainText('1 unidad disponible · Alquiler');
   await page.getByLabel('Fecha', { exact: true }).fill(shiftDay(today(), 9));
   await expect(stock).toContainText('Sin disponibilidad · Alquiler');
-  await expect(page.getByRole('button', { name: 'Añadir para probar' })).toBeEnabled();
   await page.getByRole('combobox', { name: 'Modalidad', exact: true }).selectOption('buy');
   await expect(stock).toContainText('1 unidad disponible · Compra');
-  await expect(page.getByRole('button', { name: 'Añadir al look' })).toBeEnabled();
-  await expect(avatar).toHaveAccessibleName('Tu foto con Midi Azul');
+  await expect(avatar).toHaveAccessibleName('Tu foto original');
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -201,7 +208,7 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
 
 test('ajusta una foto de teléfono de 48 MP y más de 15 MB y abre HEIC', async ({ page }) => {
   test.setTimeout(75_000);
-  await page.goto('/probador-virtual');
+  await openFitting(page, '/probador-virtual');
   const { front } = await testPhotos(page, true);
   // A landscape JPEG with orientation 6 models a phone recording a portrait without rotating
   // the stored pixels. JPEG readers also ignore the padding after EOI that exercises the old limit.
@@ -232,7 +239,7 @@ test('ajusta una foto de teléfono de 48 MP y más de 15 MB y abre HEIC', async 
 });
 
 test('compone blusa, falda, aretes y collar en la misma foto sin servidor de IA', async ({ page }) => {
-  await page.goto('/probador-virtual');
+  await openFitting(page, '/probador-virtual');
   const photos = await testPhotos(page);
   await page.route('**/api/try-on', (route) => route.fulfill({ status: 404 }));
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
@@ -248,22 +255,33 @@ test('compone blusa, falda, aretes y collar en la misma foto sin servidor de IA'
       layers.add(new URL(response.url()).pathname);
   });
   const original = await picture.getAttribute('src');
-  const products = ['blusa-almendra', 'falda-terracota', 'aretes-aro', 'collar-perla'];
-  for (const product of products) {
-    await page.getByLabel('Prenda o accesorio').selectOption(product);
-    await page.getByRole('button', { name: 'Añadir al look', exact: true }).click();
-  }
+
+  // Primero generamos solo blusa y falda para comparar contra el resultado con accesorios
+  await page.getByLabel('Parte de arriba', { exact: true }).selectOption('blusa-almendra');
+  await page.getByLabel('Parte de abajo', { exact: true }).selectOption('falda-terracota');
+  await generate.click();
+  await expect(picture).toHaveAccessibleName('Tu foto con Blusa Almendra, Falda Terracota', {
+    timeout: 15_000,
+  });
+  const withoutAccessoriesShot = (await picture.screenshot()).toString('base64');
+
+  await page.getByLabel('Aretes', { exact: true }).selectOption('aretes-aro');
+  await page.getByLabel('Cuello (collares y pajaritas)', { exact: true }).selectOption('collar-perla');
   await expect(picture).toHaveAttribute('src', original!);
   await generate.click();
   await expect(picture).toHaveAccessibleName(
     'Tu foto con Blusa Almendra, Falda Terracota, Aretes Aro Dorado, Collar Perla',
+    { timeout: 15_000 },
   );
   await expect(picture).not.toHaveAttribute('src', original!);
   await expect(page.getByText('Foto lista · 100% · Montaje orientativo')).toBeVisible();
   await expect(page.getByText(/El resultado incluye piezas ilustradas|Sin punto visible/)).toHaveCount(
     0,
   );
-  for (const product of products) expect(layers.has('/images/catalog/' + product + '.webp')).toBe(true);
+  const withAccessoriesShot = (await picture.screenshot()).toString('base64');
+  expect(withAccessoriesShot).not.toBe(withoutAccessoriesShot);
+  for (const product of ['blusa-almendra', 'falda-terracota', 'aretes-aro', 'collar-perla'])
+    expect(layers.has('/images/catalog/' + product + '.webp')).toBe(true);
 });
 
 test('reanuda la misma foto cuando el trabajador de análisis queda sin responder', async ({ page }) => {
@@ -277,7 +295,7 @@ test('reanuda la misma foto cuando el trabajador de análisis queda sin responde
       },
     });
   });
-  await page.goto('/probador-virtual');
+  await openFitting(page, '/probador-virtual');
   const photos = await testPhotos(page);
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
   await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
@@ -309,7 +327,7 @@ test.describe('navegador sin OffscreenCanvas', () => {
         },
       });
     });
-    await page.goto('/probador-virtual');
+    await openFitting(page, '/probador-virtual');
     const photos = await testPhotos(page);
     await page.getByRole('button', { name: 'Probar con mi foto' }).click();
     const consent = page.getByRole('checkbox', { name: /Autorizo el análisis/ });

@@ -1,5 +1,13 @@
 # Flujos y manual de uso
 
+## Acceso inicial de demostración
+
+1. Al abrir ATTIRA sin sesión activa (en `/` o mediante cualquier enlace directo), se presenta la pantalla inicial de acceso en español identificada como **Modo demostración · Navegador local**, con dos entradas diferenciadas: **Soy cliente** y **Administración**.
+2. Cada entrada admite tanto credenciales ficticias de demostración como botones de entrada rápida para cada cuenta de prueba:
+   - **Soy cliente:** entra al catálogo (`/catalogo`) o recupera automáticamente el enlace directo de cliente solicitado antes de autenticarse. No tiene acceso a `/admin` (**Acceso restringido**).
+   - **Administración:** entra directamente a su panel (`/admin`) o recupera la ruta administrativa solicitada si su rol tiene permiso para esa sección.
+3. El botón **Cerrar sesión** está disponible en la barra superior, el panel administrativo y la cuenta de cliente; limpia la sesión de la pestaña e impide reabrir vistas protegidas al recargar o volver atrás en el navegador.
+
 ## Descubrimiento y probador
 
 1. Desde **Inicio**, elige **Boda**, fecha futura y **Alquiler**. Como presupuesto ilustrativo, usa RD$5,200.

@@ -1,5 +1,5 @@
 const version = 'attira-shell-v1';
-const shell = ['/', '/offline.html', '/offline.css', '/manifest.webmanifest', '/brand/icon-192.png', '/brand/arco-marfil.png', '/brand/wordmark-marfil.png', '/images/editorial.jpg'];
+const shell = ['/', '/offline.html', '/offline.css', '/manifest.webmanifest', '/brand/icon-192.png', '/brand/logo-marfil.png', '/brand/arco-marfil.png', '/brand/wordmark-marfil.png', '/images/editorial.jpg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(version).then(cache => cache.addAll(shell)));
 });

@@ -8,7 +8,8 @@ import { owns } from '../domain/operations';
 
 const guest: Account = { id: 'visitor', name: 'Invitado', role: 'visitor' };
 const repo = new LocalRepository(localStorage);
-const sessionKey = 'attira.account.v1';
+export const sessionKey = 'attira.account.v1';
+export const returnToKey = 'attira.returnTo.v1';
 type Execute = <T>(
   operation: (state: State, account: Account) => T,
   message?: string,
@@ -19,34 +20,50 @@ type AppStore = {
   customer: Customer;
   notice: string;
   notify: (text: string) => void;
-  signIn: (id: string) => void;
+  signIn: (id: string) => Account;
+  signOut: () => void;
   run: Execute;
   reset: () => Promise<void>;
 };
 const Context = createContext<AppStore | null>(null);
+const readSessionAccount = () =>
+  accounts.find((x) => x.id === sessionStorage.getItem(sessionKey)) ?? guest;
+
 export function Store({ children }: { children: ReactNode }) {
   const [state, setState] = useState(() => repo.read());
-  const [account, setAccount] = useState(
-    () => accounts.find((x) => x.id === sessionStorage.getItem(sessionKey)) ?? guest,
-  );
+  const [account, setAccount] = useState(readSessionAccount);
   const [notice, notify] = useState('');
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === stateKey) setState(repo.read());
     };
+    const onPageShow = () => {
+      setAccount(readSessionAccount());
+    };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onPageShow);
+    };
   }, []);
   useEffect(() => {
     if (!notice) return;
     const id = window.setTimeout(() => notify(''), 6200);
     return () => window.clearTimeout(id);
   }, [notice]);
-  const signIn = (id: string) => {
+  const signIn = useCallback((id: string) => {
     const next = accounts.find((x) => x.id === id) ?? guest;
-    sessionStorage.setItem(sessionKey, next.id);
+    if (next.role === 'visitor') sessionStorage.removeItem(sessionKey);
+    else sessionStorage.setItem(sessionKey, next.id);
     setAccount(next);
-  };
+    return next;
+  }, []);
+  const signOut = useCallback(() => {
+    sessionStorage.removeItem(sessionKey);
+    sessionStorage.removeItem(returnToKey);
+    setAccount(guest);
+  }, []);
   const run: Execute = useCallback(
     async (operation, message) => {
       try {
@@ -64,7 +81,7 @@ export function Store({ children }: { children: ReactNode }) {
   const reset = async () => {
     try {
       setState(await repo.reset());
-      signIn('visitor');
+      signOut();
       notify('Demostración restablecida.');
     } catch {
       notify('No fue posible restablecer los datos.');
@@ -79,6 +96,7 @@ export function Store({ children }: { children: ReactNode }) {
         notice,
         notify,
         signIn,
+        signOut,
         run,
         reset,
       }}

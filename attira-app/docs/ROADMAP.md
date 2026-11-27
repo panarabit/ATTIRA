@@ -1,16 +1,16 @@
 # Hoja de ruta
 
-| Fase | Resultado |
-| --- | --- |
-| 0 · Auditoría | Dos rutas inventariadas y fuente de requisitos identificada. Pendiente aportar entregables empresariales aprobados. |
-| 1 · Base visual | PWA editorial, paleta y fuentes locales, portada, navegación, fotos generadas y logotipo oficial. |
-| 2 · Catálogo | 38 modelos, variantes, unidades, filtros, ficha y disponibilidad con fechas. |
-| 3 · Probador | Maniquí 3D con medidas ajustables, conjuntos y accesorios, montaje de looks sobre foto, perfil de medidas y recomendación por prenda. |
-| 4 · Comercio | Asesoría de reglas, looks, favoritos, carrito, confirmación y agenda. Compra y alquiler simulados. |
-| 5 · Operaciones | Catálogo editable, unidades, bloqueos, ajustes, agenda, logística, devoluciones y ATTIRA Care. Indicadores locales. |
-| 6 · Conexión | Esquema inicial, políticas RLS y operación SQL de bloqueo de alquiler. Pendiente conectar Supabase Auth, repositorio remoto, sincronización y flujos comerciales de servidor. |
-| 7 · Publicación | Build estático, manifiesto, worker, Netlify y pruebas reproducibles. La publicación se realiza en una cuenta Netlify autorizada. |
-| 8 · Evolución | Validar tallas con patronaje, aprobar políticas, ampliar galerías, promociones, operaciones masivas y notificaciones. Evaluar activos 3D, pruebas por fotografía, cámara y pagos reales con requisitos de privacidad. |
+| Fase            | Resultado                                                                                                                                                                                                             |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 · Auditoría   | Dos rutas inventariadas y fuente de requisitos identificada. Pendiente aportar entregables empresariales aprobados.                                                                                                   |
+| 1 · Base visual | PWA editorial, paleta y fuentes locales, portada, navegación, fotos generadas y logotipo oficial.                                                                                                                     |
+| 2 · Catálogo    | 38 modelos, variantes, unidades, filtros, ficha y disponibilidad con fechas.                                                                                                                                          |
+| 3 · Probador    | Maniquí 3D con medidas ajustables, conjuntos y accesorios, montaje de looks sobre foto, perfil de medidas y recomendación por prenda.                                                                                 |
+| 4 · Comercio    | Asesoría de reglas, looks, favoritos, carrito, confirmación y agenda. Compra y alquiler simulados.                                                                                                                    |
+| 5 · Operaciones | Catálogo editable, unidades, bloqueos, ajustes, agenda, logística, devoluciones y ATTIRA Care. Indicadores locales.                                                                                                   |
+| 6 · Conexión    | Esquema inicial, políticas RLS y operación SQL de bloqueo de alquiler. Pendiente conectar Supabase Auth, repositorio remoto, sincronización y flujos comerciales de servidor.                                         |
+| 7 · Publicación | Build estático, manifiesto, worker, Netlify y pruebas reproducibles. La publicación se realiza en una cuenta Netlify autorizada.                                                                                      |
+| 8 · Evolución   | Validar tallas con patronaje, aprobar políticas, ampliar galerías, promociones, operaciones masivas y notificaciones. Evaluar activos 3D, pruebas por fotografía, cámara y pagos reales con requisitos de privacidad. |
 
 Para una salida comercial, valida primero las políticas con las fuentes empresariales, prueba RLS y concurrencia en el entorno conectado y comprueba la experiencia con prendas físicas. Registra el resultado de cada validación en la matriz.
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Product } from '../../domain/types';
+import type { AccessorySides } from './mannequinMesh';
 import type { FrontPhoto } from './photoAnalysis';
 import type { PhotoOutfit, PhotoRenderProgress } from './photoOutfit';
 
@@ -26,13 +27,18 @@ function useImageUrl(blob?: Blob) {
 export function PhotographicPreview({
   portrait,
   products,
+  accessorySides,
 }: {
   portrait: Portrait;
   products: Product[];
+  accessorySides?: AccessorySides;
 }) {
   const [output, setOutput] = useState<Output>();
   const active = useRef<AbortController>(undefined);
-  const outfit = JSON.stringify(products.map(({ id, cut, image, hex }) => [id, cut, image, hex]));
+  const outfit = JSON.stringify([
+    products.map(({ id, cut, image, hex }) => [id, cut, image, hex]),
+    accessorySides,
+  ]);
   useEffect(() => {
     setOutput((previous) =>
       previous?.portrait === portrait && previous.key === outfit ? previous : undefined,
@@ -60,13 +66,19 @@ export function PhotographicPreview({
     try {
       const { renderPhotoOutfit } = await import('./photoOutfit');
       signal.throwIfAborted();
-      const result = await renderPhotoOutfit(portrait, products, signal, (progress) => {
-        if (signal.aborted) return;
-        setOutput((previous) => ({
-          ...initial,
-          progress: { ...progress, value: Math.max(progress.value, previous?.progress.value ?? 0) },
-        }));
-      });
+      const result = await renderPhotoOutfit(
+        portrait,
+        products,
+        signal,
+        (progress) => {
+          if (signal.aborted) return;
+          setOutput((previous) => ({
+            ...initial,
+            progress: { ...progress, value: Math.max(progress.value, previous?.progress.value ?? 0) },
+          }));
+        },
+        accessorySides,
+      );
       if (!signal.aborted)
         setOutput({ ...initial, result, progress: { value: 100, message: 'Foto lista' } });
     } catch {

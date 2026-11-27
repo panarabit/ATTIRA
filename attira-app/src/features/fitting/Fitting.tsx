@@ -1,6 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarDays, Camera, RotateCcw, Ruler, Save, ShoppingBag, X } from 'lucide-react';
+import {
+  CalendarDays,
+  Camera,
+  Lock,
+  RotateCcw,
+  Ruler,
+  Save,
+  ShoppingBag,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useApp, addLines } from '../../app/store';
 import { PageHeading, useCustomerAction } from '../../components/ui';
 import {
@@ -14,9 +24,10 @@ import {
   validDate,
 } from '../../domain/rules';
 import { owns, uniqueId } from '../../domain/operations';
-import { addToLook, cutLabels } from '../../domain/garments';
-import type { Body, Cut, Line, Mode } from '../../domain/types';
+import { addToLook, cutLabels, isAccessory, type AccessoryCut } from '../../domain/garments';
+import type { Body, Cut, Line, Mode, Product } from '../../domain/types';
 import { MannequinPreview } from './MannequinPreview';
+import type { AccessorySide, AccessorySides } from './mannequinMesh';
 import { mannequinDefaults } from './mannequinMeasurements';
 import { MeasuresForm } from './Measures';
 import { PhotoFitting } from './PhotoFitting';
@@ -24,6 +35,14 @@ import { PhotographicPreview } from './PhotographicPreview';
 import { FittingReport } from './FittingReport';
 import { fittingCatalog, fittingStock, fittingVariant } from './fittingInventory';
 import type { FrontPhoto } from './photoAnalysis';
+
+const fullOutfitCuts: readonly Cut[] = ['dress', 'suit', 'jumpsuit'];
+const upperGarmentCuts: readonly Cut[] = ['shirt', 'blazer'];
+const lowerGarmentCuts: readonly Cut[] = ['skirt', 'trousers'];
+const earCuts: readonly AccessoryCut[] = ['jewelry'];
+const neckCuts: readonly AccessoryCut[] = ['necklace', 'tie'];
+const wristCuts: readonly AccessoryCut[] = ['bracelet', 'cufflinks'];
+const bagCuts: readonly AccessoryCut[] = ['bag'];
 
 export const encodeLines = (lines: Line[]) =>
   lines.map((x) => [x.productId, x.variantId, x.mode].join('~')).join(',');
@@ -52,6 +71,7 @@ export default function Fitting() {
   const { account } = useApp();
   return <FittingSession key={account.id} />;
 }
+
 function FittingSession() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -71,7 +91,6 @@ function FittingSession() {
   const [front, setFront] = useState<FrontPhoto>();
   const [photoBody, setPhotoBody] = useState<Body>();
   const [selected, setSelected] = useState(lines[0]?.productId ?? first?.id ?? '');
-  const [chosen, setChosen] = useState<{ productId: string; variantId: string }>();
   const [category, setCategory] = useState('');
   const [size, setSize] = useState('');
   const [mode, setMode] = useState<Mode>(lines[0]?.mode ?? initMode);
@@ -87,23 +106,132 @@ function FittingSession() {
   const [sampleSkirt, setSampleSkirt] = useState(false);
   const [skin, setSkin] = useState('#a46c4f');
   const [tint, setTint] = useState('');
+  const [accessorySides, setAccessorySides] = useState<AccessorySides>({
+    jewelry: 'both',
+    bracelet: 'left',
+    cufflinks: 'both',
+    bag: 'right',
+  });
   const [name, setName] = useState('Mi look');
   const [compare, setCompare] = useState('');
+
   const body = withPhoto ? photoBody : manualBody;
   const catalog = fittingCatalog(state, { category, size, mode, date });
-  const entry = catalog.find(({ product }) => product.id === selected);
-  const current = entry?.product;
+  const stock = fittingStock(state, date);
+
+  const productById = (id: string) => products.find((item) => item.id === id);
+  const findLineByCuts = (cuts: readonly Cut[]) =>
+    lines.find((line) => {
+      const p = productById(line.productId);
+      return p ? cuts.includes(p.cut) : false;
+    });
+
+  const activeFullLine = findLineByCuts(fullOutfitCuts);
+  const activeUpperLine = findLineByCuts(upperGarmentCuts);
+  const activeLowerLine = findLineByCuts(lowerGarmentCuts);
+  const activeEarLine = findLineByCuts(earCuts);
+  const activeNeckLine = findLineByCuts(neckCuts);
+  const activeWristLine = findLineByCuts(wristCuts);
+  const activeBagLine = findLineByCuts(bagCuts);
+
+  const hasFullOutfit = Boolean(activeFullLine);
+
+  const availableOptions = withPhoto
+    ? catalog
+    : catalog.filter(
+        ({ product, available }) =>
+          available || lines.some((l) => l.productId === product.id) || product.id === selected,
+      );
+
+  const optionsForCuts = (cuts: readonly Cut[]) => {
+    const map = new Map<Cut, typeof availableOptions>();
+    for (const item of availableOptions) {
+      if (!cuts.includes(item.product.cut)) continue;
+      const list = map.get(item.product.cut) ?? [];
+      list.push(item);
+      map.set(item.product.cut, list);
+    }
+    return [...map];
+  };
+
+  function pickDefaultVariant(product: Product, previousVariantId?: string) {
+    const catalogEntry = catalog.find((entry) => entry.product.id === product.id);
+    const rec = recommend(product, body);
+    if (catalogEntry) {
+      return fittingVariant(catalogEntry.variants, previousVariantId, rec?.variant.id)?.variant;
+    }
+    return (
+      product.variants.find((v) => v.id === previousVariantId) ?? rec?.variant ?? product.variants[0]
+    );
+  }
+
+  function applyCompartmentChoice(cutsToReplace: readonly Cut[], nextProductId: string) {
+    setSampleSkirt(false);
+    if (!nextProductId) {
+      setLines((prev) =>
+        prev.filter((line) => {
+          const p = productById(line.productId);
+          return p ? !cutsToReplace.includes(p.cut) : false;
+        }),
+      );
+      if (selected && cutsToReplace.includes(productById(selected)?.cut ?? ('dress' as Cut))) {
+        setSelected('');
+      }
+      return;
+    }
+    const product = productById(nextProductId);
+    if (!product) return;
+    const previousInSlot = lines.find((line) => {
+      const p = productById(line.productId);
+      return p ? cutsToReplace.includes(p.cut) : false;
+    });
+    const previousSameSize = previousInSlot
+      ? product.variants.find(
+          (v) =>
+            v.size ===
+            productById(previousInSlot.productId)?.variants.find(
+              (pv) => pv.id === previousInSlot.variantId,
+            )?.size,
+        )?.id
+      : undefined;
+    const chosenVariant = pickDefaultVariant(product, previousSameSize);
+    if (!chosenVariant) return;
+    const nextLine: Line = { productId: product.id, variantId: chosenVariant.id, mode };
+    setSelected(product.id);
+    setLines((prev) => {
+      const cleaned = prev.filter((line) => {
+        const p = productById(line.productId);
+        return p ? !cutsToReplace.includes(p.cut) : false;
+      });
+      return addToLook(products, cleaned, nextLine);
+    });
+  }
+
+  // Focused garment for Talla & Recomendación de talla
+  const clothingLines = lines.filter((line) => {
+    const p = productById(line.productId);
+    return p && !isAccessory(p.cut);
+  });
+  const focusedProductId =
+    (selected && lines.some((l) => l.productId === selected) ? selected : undefined) ??
+    clothingLines.at(-1)?.productId ??
+    lines.at(-1)?.productId ??
+    '';
+  const entry = catalog.find(({ product }) => product.id === focusedProductId);
+  const current = entry?.product ?? (focusedProductId ? productById(focusedProductId) : undefined);
   const selectedLine = lines.find((x) => x.productId === current?.id);
   const rec = current ? recommend(current, body) : undefined;
-  const variants = entry?.variants ?? [];
-  const preferred = chosen?.productId === current?.id ? chosen?.variantId : selectedLine?.variantId;
-  const option = fittingVariant(variants, preferred, rec?.variant.id);
+  const variants =
+    entry?.variants ??
+    current?.variants.map((variant) => ({
+      variant,
+      units: stock({ productId: current.id, variantId: variant.id, mode }),
+    })) ??
+    [];
+  const option = fittingVariant(variants, selectedLine?.variantId, rec?.variant.id);
   const variant = option?.variant;
   const units = option?.units ?? 0;
-  const activeLine: Line | undefined =
-    current && variant ? { productId: current.id, variantId: variant.id, mode } : undefined;
-  const previewProductId = chosen?.productId === current?.id ? current?.id : undefined;
-  const previewVariantId = previewProductId ? variant?.id : undefined;
+
   const photoProducts = useMemo(
     () =>
       lines.flatMap(({ productId }) => {
@@ -112,21 +240,17 @@ function FittingSession() {
       }),
     [lines, state.products],
   );
-  const garments = useMemo(() => {
-    const visible =
-      previewProductId && previewVariantId
-        ? addToLook(state.products, lines, {
-            productId: previewProductId,
-            variantId: previewVariantId,
-            mode,
-          })
-        : lines;
-    return visible.flatMap((line) => {
-      const product = state.products.find((item) => item.id === line.productId && !item.archived);
-      const variant = product?.variants.find((item) => item.id === line.variantId);
-      return product && variant ? [{ product, variant }] : [];
-    });
-  }, [lines, state.products, previewProductId, previewVariantId, mode]);
+
+  const garments = useMemo(
+    () =>
+      lines.flatMap((line) => {
+        const product = state.products.find((item) => item.id === line.productId && !item.archived);
+        const v = product?.variants.find((item) => item.id === line.variantId);
+        return product && v ? [{ product, variant: v }] : [];
+      }),
+    [lines, state.products],
+  );
+
   const mannequin = useMemo(
     () => ({
       body: manualBody,
@@ -135,41 +259,29 @@ function FittingSession() {
       skin,
       tint,
       sampleSkirt,
+      accessorySides,
     }),
-    [manualBody, garments, shape, skin, tint, sampleSkirt],
+    [manualBody, garments, shape, skin, tint, sampleSkirt, accessorySides],
   );
+
   const compareLook = customer.looks.find((x) => x.id === compare);
-  const change = (next: Line) => {
-    setSampleSkirt(false);
-    setLines((items) => addToLook(products, items, next));
-  };
-  function selectProduct(id: string) {
-    setSelected(id);
-    setSampleSkirt(false);
-    const next = catalog.find(({ product }) => product.id === id);
-    const previous = lines.find((line) => line.productId === id);
-    const option =
-      next &&
-      fittingVariant(next.variants, previous?.variantId, recommend(next.product, body)?.variant.id);
-    setChosen(option ? { productId: id, variantId: option.variant.id } : undefined);
-  }
+
   function switchToManual() {
     setWithPhoto(false);
     setFront(undefined);
     setPhotoBody(undefined);
   }
-  const locationParams = new URLSearchParams({ look: encodeLines(lines), date });
-  const stock = fittingStock(state, date);
-  const allAvailable = lines.every((line) => stock(line) > 0);
-  const options = withPhoto
-    ? catalog
-    : catalog.filter(({ product, available }) => available || product.id === current?.id);
-  const groups = new Map<Cut, typeof options>();
-  for (const item of options) {
-    const group = groups.get(item.product.cut) ?? [];
-    group.push(item);
-    groups.set(item.product.cut, group);
+
+  function updateSide(cuts: readonly AccessoryCut[], nextSide: AccessorySide) {
+    setAccessorySides((prev) => {
+      const copy = { ...prev };
+      for (const cut of cuts) copy[cut] = nextSide;
+      return copy;
+    });
   }
+
+  const locationParams = new URLSearchParams({ look: encodeLines(lines), date });
+  const allAvailable = lines.length > 0 && lines.every((line) => stock(line) > 0);
   const sizes = [
     ...new Set(
       products.flatMap((product) =>
@@ -180,12 +292,29 @@ function FittingSession() {
   const availability = units
     ? units + (units === 1 ? ' unidad disponible' : ' unidades disponibles')
     : 'Sin disponibilidad';
+
+  const fullGroups = optionsForCuts(fullOutfitCuts);
+  const upperGroups = optionsForCuts(upperGarmentCuts);
+  const lowerGroups = optionsForCuts(lowerGarmentCuts);
+  const earItems = availableOptions.filter(({ product }) =>
+    earCuts.includes(product.cut as AccessoryCut),
+  );
+  const neckItems = availableOptions.filter(({ product }) =>
+    neckCuts.includes(product.cut as AccessoryCut),
+  );
+  const wristItems = availableOptions.filter(({ product }) =>
+    wristCuts.includes(product.cut as AccessoryCut),
+  );
+  const bagItems = availableOptions.filter(({ product }) =>
+    bagCuts.includes(product.cut as AccessoryCut),
+  );
+
   return (
     <div className="container content-page fitting-page">
       <PageHeading
         eyebrow="ATTIRA VIRTUAL FITTING"
         title="Probador virtual"
-        summary="Ajusta tus medidas y prueba prendas."
+        summary="Ajusta tus medidas, elige prendas por apartado y combina accesorios por zona y lado."
       />
       <div className="fitting-method" role="group" aria-label="Método del probador">
         <button
@@ -262,6 +391,7 @@ function FittingSession() {
             </>
           )}
         </section>
+
         <section
           className={'avatar-panel' + (withPhoto ? '' : ' mannequin-panel')}
           id="vista-probador"
@@ -272,7 +402,11 @@ function FittingSession() {
             <>
               <p className="eyebrow">PROBADOR FOTOGRÁFICO</p>
               {front?.portrait ? (
-                <PhotographicPreview portrait={front.portrait} products={photoProducts} />
+                <PhotographicPreview
+                  portrait={front.portrait}
+                  products={photoProducts}
+                  accessorySides={accessorySides}
+                />
               ) : (
                 <p>Adjunta una foto frontal para probar las prendas del catálogo.</p>
               )}
@@ -284,6 +418,7 @@ function FittingSession() {
             />
           )}
         </section>
+
         <section className="panel fitting-controls">
           <h2>Arma tu look</h2>
           <div className="form-grid">
@@ -320,8 +455,11 @@ function FittingSession() {
                 onChange={(e) => {
                   const m = e.currentTarget.value as Mode;
                   setMode(m);
-                  if (selectedLine && current?.prices[m] !== undefined)
-                    change({ ...selectedLine, mode: m });
+                  setLines((prev) =>
+                    prev.map((item) =>
+                      productById(item.productId)?.prices[m] !== undefined ? { ...item, mode: m } : item,
+                    ),
+                  );
                 }}
               >
                 <option value="rent">Alquiler</option>
@@ -344,49 +482,150 @@ function FittingSession() {
               Elige la fecha de hoy o una fecha futura.
             </p>
           )}
-          <label>
-            Prenda o accesorio
-            <select
-              value={current?.id ?? ''}
-              disabled={!options.length}
-              onChange={(event) => selectProduct(event.currentTarget.value)}
-            >
-              <option value="" disabled>
-                Elige una prenda
-              </option>
-              {[...groups].map(([cut, entries]) => (
-                <optgroup label={cutLabels[cut]} key={cut}>
-                  {entries.map(({ product, available }) => (
-                    <option value={product.id} key={product.id}>
-                      {product.name}
-                      {available ? '' : ' · Sin disponibilidad'}
-                    </option>
+
+          {/* Apartado 1: Prendas divididas en Conjunto completo, Parte de arriba y Parte de abajo */}
+          <div className="garment-compartments" role="group" aria-label="Apartados de vestimenta">
+            <div className="subheading">
+              <h3>Prendas principales</h3>
+            </div>
+
+            <label>
+              Conjunto completo
+              <select
+                value={activeFullLine?.productId ?? ''}
+                disabled={!fullGroups.length && !activeFullLine}
+                onChange={(event) =>
+                  applyCompartmentChoice(
+                    [...fullOutfitCuts, ...upperGarmentCuts, ...lowerGarmentCuts],
+                    event.currentTarget.value,
+                  )
+                }
+              >
+                <option value="">Sin conjunto (combinar arriba y abajo)</option>
+                {fullGroups.map(([cut, entries]) => (
+                  <optgroup label={cutLabels[cut]} key={cut}>
+                    {entries.map(({ product, available }) => (
+                      <option value={product.id} key={product.id}>
+                        {product.name}
+                        {available ? '' : ' · Sin disponibilidad'}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+
+            <div className="form-grid">
+              <label className={hasFullOutfit ? 'compartment-locked' : undefined}>
+                <span>Parte de arriba {hasFullOutfit && <Lock size={13} aria-hidden="true" />}</span>
+                <select
+                  aria-label="Parte de arriba"
+                  value={hasFullOutfit ? '' : (activeUpperLine?.productId ?? '')}
+                  disabled={hasFullOutfit || (!upperGroups.length && !activeUpperLine)}
+                  onChange={(event) =>
+                    applyCompartmentChoice(upperGarmentCuts, event.currentTarget.value)
+                  }
+                >
+                  <option value="">
+                    {hasFullOutfit ? 'Bloqueado por conjunto' : 'Sin parte de arriba'}
+                  </option>
+                  {upperGroups.map(([cut, entries]) => (
+                    <optgroup label={cutLabels[cut]} key={cut}>
+                      {entries.map(({ product, available }) => (
+                        <option value={product.id} key={product.id}>
+                          {product.name}
+                          {available ? '' : ' · Sin disponibilidad'}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          {!options.some(({ available }) => available) && (
+                </select>
+              </label>
+
+              <label className={hasFullOutfit ? 'compartment-locked' : undefined}>
+                <span>Parte de abajo {hasFullOutfit && <Lock size={13} aria-hidden="true" />}</span>
+                <select
+                  aria-label="Parte de abajo"
+                  value={hasFullOutfit ? '' : (activeLowerLine?.productId ?? '')}
+                  disabled={hasFullOutfit || (!lowerGroups.length && !activeLowerLine)}
+                  onChange={(event) =>
+                    applyCompartmentChoice(lowerGarmentCuts, event.currentTarget.value)
+                  }
+                >
+                  <option value="">
+                    {hasFullOutfit ? 'Bloqueado por conjunto' : 'Sin parte de abajo'}
+                  </option>
+                  {lowerGroups.map(([cut, entries]) => (
+                    <optgroup label={cutLabels[cut]} key={cut}>
+                      {entries.map(({ product, available }) => (
+                        <option value={product.id} key={product.id}>
+                          {product.name}
+                          {available ? '' : ' · Sin disponibilidad'}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {hasFullOutfit && (
+              <p className="compartment-lock-hint small" role="status">
+                <Lock size={14} aria-hidden="true" /> Parte de arriba y parte de abajo están bloqueadas
+                mientras uses un conjunto completo. Elige «Sin conjunto» para combinarlas por separado.
+              </p>
+            )}
+          </div>
+
+          {!availableOptions.some(({ available }) => available) && (
             <p className="muted small" role="status">
               No hay prendas disponibles con estos filtros.
             </p>
           )}
-          {current && variant && activeLine && (
-            <>
+
+          {clothingLines.length > 1 && (
+            <div
+              className="chips garment-focus-chips"
+              role="group"
+              aria-label="Prenda activa para talla"
+            >
+              {clothingLines.map((line) => {
+                const p = productById(line.productId);
+                return (
+                  <button
+                    key={line.productId}
+                    type="button"
+                    aria-pressed={current?.id === line.productId}
+                    onClick={() => setSelected(line.productId)}
+                  >
+                    Talla de {p?.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {current && variant && !isAccessory(current.cut) && (
+            <div className="active-garment-size">
               <label>
-                Talla
+                Talla ({current.name})
                 <select
+                  aria-label="Talla"
                   value={variant.id}
                   onChange={(event) => {
                     const variantId = event.currentTarget.value;
-                    setChosen({ productId: current.id, variantId });
                     setSampleSkirt(false);
+                    setLines((prev) =>
+                      prev.map((item) =>
+                        item.productId === current.id ? { ...item, variantId } : item,
+                      ),
+                    );
                   }}
                 >
-                  {variants.map(({ variant, units }) => (
-                    <option key={variant.id} value={variant.id}>
-                      {variant.size}
-                      {units ? '' : ' · Sin disponibilidad'}
+                  {variants.map(({ variant: v, units: u }) => (
+                    <option key={v.id} value={v.id}>
+                      {v.size}
+                      {u ? '' : ' · Sin disponibilidad'}
                     </option>
                   ))}
                 </select>
@@ -394,24 +633,11 @@ function FittingSession() {
               <p className={'availability' + (units ? ' positive' : '')} role="status">
                 <span /> {availability} · {modeLabel(mode)} · {dayLabel(date)}
               </p>
-              <div className="inline-actions">
-                <button
-                  className="button primary"
-                  type="button"
-                  onClick={() => {
-                    change(activeLine);
-                    setChosen(undefined);
-                  }}
-                  disabled={!units && !withPhoto}
-                >
-                  {withPhoto && !units ? 'Añadir para probar' : 'Añadir al look'}
-                </button>
-                {front && (
-                  <a className="text-link fitting-preview-link" href="#vista-probador">
-                    Ir a generar foto
-                  </a>
-                )}
-              </div>
+              {front && (
+                <a className="text-link fitting-preview-link" href="#vista-probador">
+                  Ir a generar foto
+                </a>
+              )}
               <FittingReport
                 product={current}
                 variant={variant}
@@ -419,8 +645,143 @@ function FittingSession() {
                 recommendation={rec}
                 withPhoto={withPhoto}
               />
-            </>
+            </div>
           )}
+
+          {/* Apartado 2: Zona separada para Aretes y Accesorios organizados por zona y lado */}
+          <div className="accessories-zone" role="region" aria-label="Zona de aretes y accesorios">
+            <div className="subheading">
+              <Sparkles size={17} aria-hidden="true" />
+              <h3>Aretes y accesorios</h3>
+            </div>
+            <p className="muted small">
+              Zona independiente por lado: se conservan al cambiar de vestido, traje o prendas sueltas.
+            </p>
+
+            <div className="accessories-grid">
+              <div className="accessory-slot">
+                <label>
+                  Aretes
+                  <select
+                    aria-label="Aretes"
+                    value={activeEarLine?.productId ?? ''}
+                    onChange={(e) => applyCompartmentChoice(earCuts, e.currentTarget.value)}
+                  >
+                    <option value="">Sin aretes</option>
+                    {earItems.map(({ product, available }) => (
+                      <option value={product.id} key={product.id}>
+                        {product.name}
+                        {available ? '' : ' · Sin disponibilidad'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {activeEarLine && (
+                  <label className="accessory-side-select">
+                    Lado
+                    <select
+                      aria-label="Lado de aretes"
+                      value={accessorySides.jewelry ?? 'both'}
+                      onChange={(e) => updateSide(earCuts, e.currentTarget.value as AccessorySide)}
+                    >
+                      <option value="both">Ambos lados</option>
+                      <option value="left">Lado izquierdo</option>
+                      <option value="right">Lado derecho</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              <div className="accessory-slot">
+                <label>
+                  Cuello (collares y pajaritas)
+                  <select
+                    aria-label="Cuello (collares y pajaritas)"
+                    value={activeNeckLine?.productId ?? ''}
+                    onChange={(e) => applyCompartmentChoice(neckCuts, e.currentTarget.value)}
+                  >
+                    <option value="">Sin collar ni pajarita</option>
+                    {neckItems.map(({ product, available }) => (
+                      <option value={product.id} key={product.id}>
+                        {product.name}
+                        {available ? '' : ' · Sin disponibilidad'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="accessory-slot">
+                <label>
+                  Muñeca y puños
+                  <select
+                    aria-label="Muñeca y puños"
+                    value={activeWristLine?.productId ?? ''}
+                    onChange={(e) => applyCompartmentChoice(wristCuts, e.currentTarget.value)}
+                  >
+                    <option value="">Sin pulsera ni gemelos</option>
+                    {wristItems.map(({ product, available }) => (
+                      <option value={product.id} key={product.id}>
+                        {product.name}
+                        {available ? '' : ' · Sin disponibilidad'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {activeWristLine && (
+                  <label className="accessory-side-select">
+                    Lado
+                    <select
+                      aria-label="Lado de muñeca"
+                      value={
+                        accessorySides[
+                          (productById(activeWristLine.productId)?.cut as AccessoryCut) ?? 'bracelet'
+                        ] ?? 'left'
+                      }
+                      onChange={(e) => updateSide(wristCuts, e.currentTarget.value as AccessorySide)}
+                    >
+                      <option value="left">Lado izquierdo</option>
+                      <option value="right">Lado derecho</option>
+                      <option value="both">Ambos lados</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              <div className="accessory-slot">
+                <label>
+                  Carteras y bolsos
+                  <select
+                    aria-label="Carteras y bolsos"
+                    value={activeBagLine?.productId ?? ''}
+                    onChange={(e) => applyCompartmentChoice(bagCuts, e.currentTarget.value)}
+                  >
+                    <option value="">Sin cartera ni bolso</option>
+                    {bagItems.map(({ product, available }) => (
+                      <option value={product.id} key={product.id}>
+                        {product.name}
+                        {available ? '' : ' · Sin disponibilidad'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {activeBagLine && (
+                  <label className="accessory-side-select">
+                    Lado
+                    <select
+                      aria-label="Lado del bolso"
+                      value={accessorySides.bag ?? 'right'}
+                      onChange={(e) => updateSide(bagCuts, e.currentTarget.value as AccessorySide)}
+                    >
+                      <option value="right">Mano derecha</option>
+                      <option value="left">Mano izquierda</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div className="fit-report">
             <div className="subheading">
               <h3>Tu selección</h3>
@@ -432,14 +793,13 @@ function FittingSession() {
                   setLines([]);
                   setTint('');
                   setSelected('');
-                  setChosen(undefined);
                   setSampleSkirt(false);
                 }}
               >
                 <RotateCcw size={16} />
               </button>
             </div>
-            {!lines.length && <p className="muted">Añade prendas para empezar.</p>}
+            {!lines.length && <p className="muted">Elige prendas o accesorios en los apartados.</p>}
             <ul>
               {lines.map((line) => {
                 const p = products.find((x) => x.id === line.productId);
@@ -458,10 +818,7 @@ function FittingSession() {
                       aria-label={'Quitar ' + p?.name}
                       onClick={() => {
                         setLines((x) => x.filter((y) => y.productId !== line.productId));
-                        if (selected === line.productId) {
-                          setSelected('');
-                          setChosen(undefined);
-                        }
+                        if (selected === line.productId) setSelected('');
                       }}
                     >
                       <X size={15} />
@@ -557,7 +914,6 @@ function FittingSession() {
                       ),
                     );
                     setSelected(compareLook.lines[0]?.productId ?? '');
-                    setChosen(undefined);
                     setSampleSkirt(false);
                     if (compareLook.lines[0]) setMode(compareLook.lines[0].mode);
                     setCategory('');

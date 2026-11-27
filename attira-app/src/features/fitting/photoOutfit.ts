@@ -1,6 +1,7 @@
 import { isAccessory, photoLayers, type PhotoLayer } from '../../domain/garments';
 import type { Product } from '../../domain/types';
 import { dressPattern } from './dressPatterns';
+import type { AccessorySides } from './mannequinMesh';
 import type { FrontPhoto, PhotoMarks, Point } from './photoAnalysis';
 import { generateLocalClothes } from './photoEngine';
 
@@ -232,22 +233,59 @@ function drawIllustration(ctx: CanvasRenderingContext2D, layer: PhotoLayer, fram
   ctx.fill();
 }
 
+function filterPointsBySide(
+  points: Point[],
+  side?: 'both' | 'left' | 'right',
+  defaultPick?: 'first' | 'last',
+) {
+  if (points.length <= 1) return points;
+  const sorted = [...points].sort((a, b) => a.x - b.x);
+  if (side === 'left') return sorted.slice(-1);
+  if (side === 'right') return sorted.slice(0, 1);
+  if (side === 'both') return sorted;
+  if (defaultPick === 'first') return points.slice(0, 1);
+  if (defaultPick === 'last') return points.slice(-1);
+  return points;
+}
+
 function drawAccessory(
   ctx: CanvasRenderingContext2D,
   product: Product,
   bitmap: ImageBitmap | undefined,
   marks: PhotoMarks,
   frame: Frame,
+  sides?: AccessorySides,
 ) {
   const cut = product.cut;
   if (!isAccessory(cut)) return false;
+  const side = sides?.[cut];
   const placement = {
-    bag: { points: marks.wrists.slice(0, 1), width: 0.58, offset: -0.12, aspect: 0.55 },
-    jewelry: { points: marks.ears, width: 0.083, offset: -0.1, aspect: 1.55 },
+    bag: {
+      points: filterPointsBySide(marks.wrists, side, 'first'),
+      width: 0.58,
+      offset: -0.12,
+      aspect: 0.55,
+    },
+    jewelry: {
+      points: filterPointsBySide(marks.ears, side),
+      width: 0.083,
+      offset: -0.1,
+      aspect: 1.55,
+    },
     necklace: { points: [marks.neck], width: 0.44, offset: 0.08, aspect: 0.52 },
-    bracelet: { points: marks.wrists.slice(-1), width: 0.19, offset: -0.74, aspect: 0.47 },
+    bracelet: {
+      points: filterPointsBySide(marks.wrists, side, 'last'),
+      width: 0.19,
+      offset: -0.74,
+      aspect: 0.47,
+    },
     tie: { points: [marks.neck], width: 0.34, offset: -0.41, aspect: 0.46 },
-    cufflinks: { points: marks.wrists, width: 0.076, offset: -0.72, aspect: 0.65 },
+    cufflinks: {
+      points: filterPointsBySide(marks.wrists, side),
+      width: 0.076,
+      offset: -0.72,
+      aspect: 0.65,
+    },
   }[cut];
   const width = Math.max(4, frame.span * placement.width);
   const height = width * clamp(bitmap ? bitmap.height / bitmap.width : placement.aspect, 0.32, 3.3);
@@ -284,6 +322,7 @@ export async function renderPhotoOutfit(
   products: Product[],
   signal: AbortSignal,
   report: (progress: PhotoRenderProgress) => void,
+  sides?: AccessorySides,
 ): Promise<PhotoOutfit> {
   const layers = photoLayers(products);
   if (!layers.length) throw new Error('Elige al menos una pieza.');
@@ -328,7 +367,7 @@ export async function renderPhotoOutfit(
         signal.throwIfAborted();
         illustrated ||= !asset;
         if (layer.area === 'accessory') {
-          if (!drawAccessory(ctx, layer.product, asset?.bitmap, portrait.marks, frame))
+          if (!drawAccessory(ctx, layer.product, asset?.bitmap, portrait.marks, frame, sides))
             hidden.push(layer.product.name);
         } else if (asset) {
           drawGarment(ctx, asset, layer, frame, shirt && jacket);

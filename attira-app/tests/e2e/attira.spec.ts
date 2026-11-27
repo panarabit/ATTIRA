@@ -26,8 +26,7 @@ test('boda, medidas, look, cita, reserva, devolución y calidad', async ({ page 
   await page.getByRole('checkbox', { name: /Acepto guardar estas medidas/ }).check();
   await page.getByRole('button', { name: 'Guardar mis medidas' }).click();
   await expect(page.getByText('Perfil de medidas guardado.')).toBeVisible();
-  await page.getByLabel('Prenda o accesorio').selectOption('clutch-luz');
-  await page.getByRole('button', { name: 'Añadir al look' }).click();
+  await page.getByLabel('Carteras y bolsos').selectOption('clutch-luz');
   await expect(page.getByText(/4,050/)).toBeVisible();
   await page.getByRole('button', { name: 'Guardar look' }).click();
   await expect(page.getByText('Look guardado en tu armario.')).toBeVisible();
@@ -114,9 +113,30 @@ test('compra masculina directa, ajuste e inventario', async ({ page }) => {
   await page.getByRole('button', { name: 'Actualizar estado' }).click();
   await expect(page.getByRole('cell', { name: 'En reparación', exact: true })).toBeVisible();
 });
-test('navegación móvil, filtros vacíos, recarga y accesibilidad de portada', async ({ page }) => {
+test('navegación móvil, filtros vacíos, recarga y accesibilidad de acceso y portada', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Tu entrada a ATTIRA' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Soy cliente' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Administración' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const loginA11y = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(loginA11y.violations.map((x) => ({ id: x.id, targets: x.nodes.map((n) => n.target) }))).toEqual(
+    [],
+  );
+
+  await page.getByRole('button', { name: 'Entrar como Cliente Lucía', exact: true }).click();
+  await expect(page).toHaveURL(/\/catalogo$/);
+
+  await page
+    .getByRole('navigation', { name: 'Accesos móviles' })
+    .getByRole('link', { name: 'Inicio' })
+    .click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const results = await new AxeBuilder({ page })
@@ -142,8 +162,8 @@ test('PWA conserva los recursos esenciales y abre un catálogo visitado sin cone
   page,
   context,
 }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await login(page, 'Entrar como Cliente Lucía');
+  await expect(page.getByRole('heading', { name: 'Explora la colección' })).toBeVisible();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -153,4 +173,50 @@ test('PWA conserva los recursos esenciales y abre un catálogo visitado sin cone
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Explora la colección' })).toBeVisible();
+});
+
+test('pantalla inicial de acceso: enlace directo sin sesión, bloqueo admin, cierre, recarga y atrás', async ({
+  page,
+}) => {
+  // 1. Enlace directo de cliente sin sesión redirige a login y recupera el destino tras entrar
+  await page.goto('/probador-virtual?p=vestido-amatista&v=vestido-amatista-m');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText(/MODO DEMOSTRACIÓN/)).toBeVisible();
+  await page.getByRole('button', { name: 'Acceder en Soy cliente' }).click();
+  await expect(page).toHaveURL(/\/probador-virtual\?p=vestido-amatista&v=vestido-amatista-m$/);
+
+  // 2. Cliente intentando abrir rutas administrativas recibe denegación de acceso
+  for (const adminPath of ['/admin', '/admin/productos', '/admin/inventario']) {
+    await page.goto(adminPath);
+    await expect(page.getByRole('heading', { name: 'Acceso restringido' })).toBeVisible();
+  }
+
+  // 3. Recarga mantiene sesión; cierre de sesión limpia y bloquea volver atrás o recargar
+  await page.goto('/catalogo');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Explora la colección' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar sesión' }).first().click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.reload();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/login$/);
+
+  // 4. Enlace directo administrativo sin sesión se recupera si el rol tiene permiso
+  await page.goto('/admin/inventario');
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole('button', { name: 'Acceder en Administración' }).click();
+  await expect(page).toHaveURL(/\/admin\/inventario$/);
+  await expect(page.getByRole('heading', { name: 'Inventario físico' })).toBeVisible();
+  await page.getByRole('link', { name: 'Catálogo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Catálogo' })).toBeVisible();
+
+  // 5. Si el rol operativo no tiene permiso para el destino solicitado, cae a su panel permitido
+  await page.getByRole('button', { name: 'Cerrar sesión' }).first().click();
+  await page.goto('/admin/inventario');
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByText('Otros roles operativos de prueba').click();
+  await page.getByRole('button', { name: 'Asesoría', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('heading', { name: 'Resumen operativo' })).toBeVisible();
 });

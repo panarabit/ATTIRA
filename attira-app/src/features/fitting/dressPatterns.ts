@@ -137,7 +137,7 @@ export function dressBodice(
       );
       break;
   }
-  const torso = Math.min(neckline - y, y - bottom, (0.465 - arm) * 0.28);
+  const torso = Math.min(neckline - y, y - bottom, (0.315 - arm) * 0.28);
   if (pattern.sleeve) {
     const cuff = pattern.sleeve === 'long' ? 0.529 : 0.724 + 0.012 * front;
     return Math.max(torso, Math.min((arm - 0.18) * 0.23, y - cuff, 0.826 - y));

@@ -4,11 +4,11 @@ ATTIRA propone alquiler y compra de moda formal y semiformal para eventos, junto
 
 ## Auditoría de fuentes
 
-| Origen | Hallazgo |
-| --- | --- |
-| Carpeta original `C:\Users\Lilian\OneDrive\Documents\ATTIRA` | Git existente y README con el nombre ATTIRA. Sin aplicación previa, estudios académicos, inventario aprobado ni archivos gráficos oficiales al iniciar. Durante el desarrollo aparecieron dos variantes del logotipo y dos recursos de empaque y etiquetas. |
-| Carpeta activa de Codex `C:\Users\Lilian\OneDrive\Documents\ChatGPT\ATTIRA` | Git existente, sin aplicación previa al iniciar. Se usó como entorno de edición y pruebas. |
-| ATTIRA Master Development Prompt, secciones 1–40 | Fuente empresarial disponible. Incluye identidad escrita, antecedentes de inventario, alcance, reglas, rutas y criterios de aceptación. |
+| Origen                                                                      | Hallazgo                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Carpeta original `C:\Users\Lilian\OneDrive\Documents\ATTIRA`                | Git existente y README con el nombre ATTIRA. Sin aplicación previa, estudios académicos, inventario aprobado ni archivos gráficos oficiales al iniciar. Durante el desarrollo aparecieron dos variantes del logotipo y dos recursos de empaque y etiquetas. |
+| Carpeta activa de Codex `C:\Users\Lilian\OneDrive\Documents\ChatGPT\ATTIRA` | Git existente, sin aplicación previa al iniciar. Se usó como entorno de edición y pruebas.                                                                                                                                                                  |
+| ATTIRA Master Development Prompt, secciones 1–40                            | Fuente empresarial disponible. Incluye identidad escrita, antecedentes de inventario, alcance, reglas, rutas y criterios de aceptación.                                                                                                                     |
 
 No se encontraron versiones de Marketing, Procesos, estudio de mercado, estudio económico y financiero, observaciones docentes, planificación operativa, inventario firmado ni manual gráfico para comparar o fechar aprobaciones. Tampoco se encontraron contradicciones documentales que pudieran resolverse con los archivos disponibles.
 

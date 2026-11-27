@@ -1,11 +1,11 @@
 # Identidad y sistema de diseño
 
-| Token | Valor | Uso |
-| --- | --- | --- |
-| Borgoña | `#542735` | Marca, encabezados, acciones principales y pie. |
-| Marfil | `#F6F0E6` | Fondos editoriales y superficies. |
-| Grafito | `#24252A` | Texto y controles. |
-| Bronce suave | `#B48C69` | Doble arco interior, líneas y detalles. |
+| Token        | Valor     | Uso                                             |
+| ------------ | --------- | ----------------------------------------------- |
+| Borgoña      | `#542735` | Marca, encabezados, acciones principales y pie. |
+| Marfil       | `#F6F0E6` | Fondos editoriales y superficies.               |
+| Grafito      | `#24252A` | Texto y controles.                              |
+| Bronce suave | `#B48C69` | Doble arco interior, líneas y detalles.         |
 
 Playfair Display Variable se usa en titulares. La marca conserva la tipografía de su archivo original. Montserrat Variable se usa en navegación, formularios y precios. Ambas se compilan desde paquetes Fontsource locales, con licencias SIL Open Font License incluidas bajo `public/licenses`. [Playfair Display OFL](https://github.com/google/fonts/blob/main/ofl/playfairdisplay/OFL.txt) · [Montserrat OFL](https://github.com/google/fonts/blob/main/ofl/montserrat/OFL.txt)
 
