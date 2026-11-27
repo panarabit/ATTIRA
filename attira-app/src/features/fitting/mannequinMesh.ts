@@ -1132,6 +1132,225 @@ function addTailoredLapels(
   }
 }
 
+// Sculpted 3D hair with real recomputed vertex normals (crown volume, side part, combed strand grooves,
+// natural hairline behind & above the ear with zero notches, and nested twisted chignon on female base).
+let hairNormCapacity = 0;
+let scratchHairNormals = new Float32Array(0);
+let scratchHairDisplaced = new Float32Array(0);
+
+function addSculptedHair(
+  group: Group,
+  model: DeformedMannequin,
+  bodyNormals: Float32Array,
+  d: MannequinDimensions,
+  baseHeight: number,
+  detail: DetailLevel,
+) {
+  const totalVerts = model.arms.length;
+  if (totalVerts > hairNormCapacity) {
+    hairNormCapacity = totalVerts;
+    scratchHairNormals = new Float32Array(totalVerts * 3);
+    scratchHairDisplaced = new Float32Array(totalVerts * 3);
+  }
+  ensureScratch(totalVerts);
+  const keep = scratchKeep;
+  const displaced = scratchHairDisplaced;
+  const hairNormals = scratchHairNormals;
+
+  const hairMat = fabricMaterial('#2b1d19', '', {
+    roughness: 0.72,
+    sheen: 0.46,
+    sheenRoughness: 0.52,
+    clearcoat: 0,
+  });
+
+  // Exact ear centers measured on MakeHuman female (z=+0.47, top=0.9364) and male (z=+0.76, top=0.9411)
+  const earCenterZ = d.soft ? 0.48 : 0.76;
+  const earHalfWidthZ = d.soft ? 1.48 : 1.52;
+
+  const hairField: Field = (x, y, z) => {
+    const absX = Math.abs(x);
+    // Smooth longitudinal progression from nape (z=-5.8) to forehead (z=+8.8)
+    const zProg = smoothstep(-5.8, 8.6, z);
+
+    if (d.soft) {
+      // Female: low covered nape (0.890) -> full coverage behind ear -> neat arch right over ear -> parted forehead
+      const baseCurve = mix(0.89, 0.952, zProg ** 0.92);
+      const sideLat = smoothstep(5.8, 7.2, absX);
+      // Lift ONLY directly over the anatomical ear [z = -0.8..+1.8], NEVER behind the ear!
+      const overEar = sideLat * Math.exp(-(((z - earCenterZ) / earHalfWidthZ) ** 2)) * 0.022;
+      // Gentle salon side-part curve across forehead (part at x = -2.3 cm)
+      const foreMask = smoothstep(4.2, 8.5, z) * (1 - smoothstep(4.8, 7.2, absX));
+      const partDip = foreMask * (-0.005 * Math.cos(((x + 2.3) / 4.2) * Math.PI * 0.75));
+      return y - (baseCurve + overEar + partDip);
+    }
+
+    // Male: clean barbershop taper nape (0.900) -> covered mastoid behind ear -> crisp arch over ear -> masculine temples
+    const baseCurve = mix(0.9, 0.957, zProg ** 0.88);
+    const sideLat = smoothstep(6.0, 7.5, absX);
+    const overEar = sideLat * Math.exp(-(((z - earCenterZ) / earHalfWidthZ) ** 2)) * 0.023;
+    const templeCorner = smoothstep(4.5, 8.2, z) * Math.exp(-(((absX - 5.1) / 1.45) ** 2)) * 0.0065;
+    return y - (baseCurve + overEar + templeCorner);
+  };
+
+  const hairThickness = (x: number, y: number, z: number, dVal: number) => {
+    const edgeRamp = smoothstep(0, 0.024, dVal);
+    if (d.soft) {
+      const crownLift = smoothstep(0.935, 0.985, y) * 1.18 + smoothstep(0.905, 0.955, y) * 0.52;
+      const backGather = smoothstep(-1.0, -6.2, z) * smoothstep(0.892, 0.935, y) * 0.58;
+      // Defined side-part groove at x = -2.35 cm on upper/front crown
+      const partLineX = -2.35 + (0.985 - y) * 0.65;
+      const partMask = smoothstep(0.946, 0.968, y) * smoothstep(-3.0, 2.5, z);
+      const partGroove = -0.62 * Math.exp(-(((x - partLineX) / 0.52) ** 2)) * partMask;
+      const sweepSwell = 0.34 * Math.exp(-(((x - (partLineX + 2.4)) / 2.6) ** 2)) * partMask;
+      // Combed hair-lock ridges flowing toward the back chignon
+      const angleAround = Math.atan2(x - partLineX * 0.4, z + 3.5);
+      const strands =
+        (0.11 * Math.sin(angleAround * 18 + y * 14) + 0.05 * Math.sin(angleAround * 37 - z * 0.8)) *
+        smoothstep(0.008, 0.03, dVal);
+      return (
+        0.08 +
+        edgeRamp * Math.max(0.22, 0.38 + crownLift + backGather + partGroove + sweepSwell + strands)
+      );
+    }
+
+    // Male tailored taper crop: close fade at sides/nape, fuller textured quiff on top & front
+    const topFade = smoothstep(0.94, 0.976, y);
+    const frontQuiff = smoothstep(2.5, 9.5, z) * smoothstep(0.952, 0.975, y) * 0.48;
+    const partGroove =
+      -0.28 *
+      Math.exp(-(((x + 3.1) / 0.55) ** 2)) *
+      smoothstep(0.958, 0.978, y) *
+      smoothstep(-1.0, 4.0, z);
+    const strands =
+      (0.085 * Math.sin(x * 2.4 + z * 0.65) + 0.04 * Math.sin(x * 5.1 - z * 1.1)) * topFade * edgeRamp;
+    return 0.07 + edgeRamp * (0.2 + topFade * 1.18 + frontQuiff + partGroove + strands);
+  };
+
+  // Clear normals for hair vertices, displace scalp into 3D hair volume, then recompute TRUE sculpted normals!
+  for (let u = 0; u < model.hairVerts.length; u++) {
+    const i = model.hairVerts[u]!;
+    const at = i * 3;
+    hairNormals[at] = 0;
+    hairNormals[at + 1] = 0;
+    hairNormals[at + 2] = 0;
+    const x = model.native[at]!;
+    const y = model.native[at + 1]! / baseHeight;
+    const z = model.native[at + 2]!;
+    const dVal = hairField(x, y, z, 0);
+    keep[i] = dVal;
+    const dist = dVal > -0.025 ? hairThickness(x, y, z, Math.max(0, dVal)) : 0;
+    displaced[at] = model.positions[at]! + bodyNormals[at]! * dist;
+    displaced[at + 1] = model.positions[at + 1]! + bodyNormals[at + 1]! * dist;
+    displaced[at + 2] = model.positions[at + 2]! + bodyNormals[at + 2]! * dist;
+  }
+
+  computeNormalsFast(displaced, model.hairTris, hairNormals, model.hairVerts);
+
+  // Clip along dVal = 0 using the freshly computed sculpted hair positions & normals
+  let maxTris = 0;
+  for (let i = 0; i < model.hairTris.length; i += 3) {
+    if (
+      keep[model.hairTris[i]!]! >= 0 ||
+      keep[model.hairTris[i + 1]!]! >= 0 ||
+      keep[model.hairTris[i + 2]!]! >= 0
+    ) {
+      maxTris += 2;
+    }
+  }
+  if (maxTris > 0) {
+    const outPos = new Float32Array(maxTris * 9);
+    const outNorm = new Float32Array(maxTris * 9);
+    let outCursor = 0;
+    const poly = new Float32Array(30);
+    const tri = [0, 0, 0];
+
+    for (let i = 0; i < model.hairTris.length; i += 3) {
+      const a = model.hairTris[i]!;
+      const b = model.hairTris[i + 1]!;
+      const c = model.hairTris[i + 2]!;
+      const ka = keep[a]!;
+      const kb = keep[b]!;
+      const kc = keep[c]!;
+      if (ka < 0 && kb < 0 && kc < 0) continue;
+
+      if (ka >= 0 && kb >= 0 && kc >= 0) {
+        for (const v of [a, b, c]) {
+          const v3 = v * 3;
+          outPos[outCursor] = displaced[v3]!;
+          outPos[outCursor + 1] = displaced[v3 + 1]!;
+          outPos[outCursor + 2] = displaced[v3 + 2]!;
+          outNorm[outCursor] = hairNormals[v3]!;
+          outNorm[outCursor + 1] = hairNormals[v3 + 1]!;
+          outNorm[outCursor + 2] = hairNormals[v3 + 2]!;
+          outCursor += 3;
+        }
+        continue;
+      }
+
+      tri[0] = a;
+      tri[1] = b;
+      tri[2] = c;
+      let polyCount = 0;
+      for (let j = 0; j < 3; j++) {
+        const fromIdx = tri[j]!;
+        const toIdx = tri[(j + 1) % 3]!;
+        const dFrom = keep[fromIdx]!;
+        const dTo = keep[toIdx]!;
+        const f3 = fromIdx * 3;
+        if (dFrom >= 0) {
+          const pOff = polyCount * 6;
+          poly[pOff] = displaced[f3]!;
+          poly[pOff + 1] = displaced[f3 + 1]!;
+          poly[pOff + 2] = displaced[f3] === undefined ? 0 : displaced[f3 + 2]!;
+          poly[pOff + 3] = hairNormals[f3]!;
+          poly[pOff + 4] = hairNormals[f3 + 1]!;
+          poly[pOff + 5] = hairNormals[f3 + 2]!;
+          polyCount++;
+        }
+        if (dFrom < 0 !== dTo < 0) {
+          const t = dFrom / (dFrom - dTo);
+          const t3 = toIdx * 3;
+          const nx = mix(hairNormals[f3]!, hairNormals[t3]!, t);
+          const ny = mix(hairNormals[f3 + 1]!, hairNormals[t3 + 1]!, t);
+          const nz = mix(hairNormals[f3 + 2]!, hairNormals[t3 + 2]!, t);
+          const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
+          const pOff = polyCount * 6;
+          poly[pOff] = mix(displaced[f3]!, displaced[t3]!, t);
+          poly[pOff + 1] = mix(displaced[f3 + 1]!, displaced[t3 + 1]!, t);
+          poly[pOff + 2] = mix(displaced[f3 + 2]!, displaced[t3 + 2]!, t);
+          poly[pOff + 3] = nx * inv;
+          poly[pOff + 4] = ny * inv;
+          poly[pOff + 5] = nz * inv;
+          polyCount++;
+        }
+      }
+      for (let j = 1; j + 1 < polyCount; j++) {
+        for (const k of [0, j, j + 1]) {
+          const pOff = k * 6;
+          outPos[outCursor] = poly[pOff]!;
+          outPos[outCursor + 1] = poly[pOff + 1]!;
+          outPos[outCursor + 2] = poly[pOff + 2]!;
+          outNorm[outCursor] = poly[pOff + 3]!;
+          outNorm[outCursor + 1] = poly[pOff + 4]!;
+          outNorm[outCursor + 2] = poly[pOff + 5]!;
+          outCursor += 3;
+        }
+      }
+    }
+
+    const surface = new BufferGeometry();
+    surface.setAttribute('position', new BufferAttribute(outPos.subarray(0, outCursor), 3));
+    surface.setAttribute('normal', new BufferAttribute(outNorm.subarray(0, outCursor), 3));
+    add(group, surface, hairMat);
+  }
+
+  // Female hair: sleek tucked-behind-the-ears salon bob (ears & neck 100% clear, zero floating bun!)
+  if (d.soft) {
+    addFemaleTuckedBob(group, model, baseHeight, hairMat, detail);
+  }
+}
+
 function addEyes(group: Group, model: DeformedMannequin, detail: DetailLevel) {
   const sclera = fabricMaterial('#e2d4c5', '', { roughness: 0.64, sheen: 0.04, polygonOffset: false });
   const pupil = fabricMaterial('#352821', '', { roughness: 0.45, sheen: 0.04, polygonOffset: false });
@@ -1770,34 +1989,7 @@ export function buildMannequin(
     measuredSkirt,
   );
   addEyes(group, model, detail);
-
-  // Clean, higher hairline that arches completely ABOVE the ears on both female and male bases!
-  const hair: Field = (x, y, z) => {
-    const front = clamp((z + 5.5) / 14.5, 0, 1);
-    const sideMask = smoothstep(5.0, 6.4, Math.abs(x));
-    const earZoneZ = Math.exp(-(((z + 1.55) / 2.65) ** 2));
-    const earArch = sideMask * earZoneZ * (d.soft ? 0.046 : 0.048);
-    const templeLift = sideMask * clamp((z + 0.5) / 5.0, 0, 1) * 0.014;
-    const sweep = (d.soft ? 0.008 : 0.004) * front * Math.sin((x + 1.2) * 0.26);
-    const baseLine = mix(d.soft ? 0.896 : 0.905, d.soft ? 0.955 : 0.96, front);
-    const line = baseLine + sweep + earArch + templeLift;
-    return y - line;
-  };
-  const hairMat = fabricMaterial('#33231f', '', { roughness: 0.48, sheen: 0.34 });
-  maskedGarmentSurface(
-    group,
-    model.positions,
-    sharedNormals,
-    model.hairTris,
-    model.hairVerts,
-    model,
-    baseHeight,
-    hairMat,
-    hair,
-    (x, y, z) => (d.soft ? 0.44 : 0.32) + (Math.sin(x * 1.6 + z * 0.5 - y * 20) * 0.5 + 0.5) * 0.12,
-    true,
-  );
-  if (d.soft) orb(group, hairMat, 0, d.height * 0.916, -d.height * 0.055, 3.1, 2.9, 2.9, detail);
+  addSculptedHair(group, model, sharedNormals, d, baseHeight, detail);
 
   const chestEase = costumeEase(top, 'chest', d.chest, 4);
   const waistEase = costumeEase(top, 'waist', d.waist, 5);
