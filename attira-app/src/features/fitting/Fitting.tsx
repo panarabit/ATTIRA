@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarDays, Camera, RotateCcw, Ruler, Save, ShoppingBag, X } from 'lucide-react';
 import { useApp, addLines } from '../../app/store';
@@ -15,7 +15,8 @@ import {
 } from '../../domain/rules';
 import { owns, uniqueId } from '../../domain/operations';
 import type { Body, Cut, Line, Mode, Product } from '../../domain/types';
-import { Avatar } from './Avatar';
+import { MannequinPreview } from './MannequinPreview';
+import { mannequinDefaults } from './mannequinMeasurements';
 import { MeasuresForm } from './Measures';
 import { PhotoFitting } from './PhotoFitting';
 import { PhotographicPreview } from './PhotographicPreview';
@@ -87,7 +88,7 @@ function FittingSession() {
   const [withPhoto, setWithPhoto] = useState(false);
   const [front, setFront] = useState<FrontPhoto>();
   const [photoBody, setPhotoBody] = useState<Body>();
-  const [selected, setSelected] = useState(first?.id ?? lines[0]?.productId ?? '');
+  const [selected, setSelected] = useState(lines[0]?.productId ?? first?.id ?? '');
   const [chosen, setChosen] = useState<{ productId: string; variantId: string }>();
   const [category, setCategory] = useState('');
   const [size, setSize] = useState('');
@@ -97,17 +98,18 @@ function FittingSession() {
     return validDate(fromLink) ? fromLink : today();
   });
   const [shape, setShape] = useState<'soft' | 'straight'>(
-    first?.category === 'Hombre' ? 'straight' : 'soft',
+    (first ?? products.find((product) => product.id === lines[0]?.productId))?.category === 'Hombre'
+      ? 'straight'
+      : 'soft',
   );
+  const [sampleSkirt, setSampleSkirt] = useState(false);
   const [skin, setSkin] = useState('#a46c4f');
   const [tint, setTint] = useState('');
   const [name, setName] = useState('Mi look');
   const [compare, setCompare] = useState('');
   const body = withPhoto ? photoBody : manualBody;
   const catalog = fittingCatalog(state, { category, size, mode, date });
-  const entry =
-    catalog.find(({ product }) => product.id === selected) ??
-    (withPhoto ? undefined : catalog.find(({ available }) => available));
+  const entry = catalog.find(({ product }) => product.id === selected);
   const current = entry?.product;
   const selectedLine = lines.find((x) => x.productId === current?.id);
   const rec = current ? recommend(current, body) : undefined;
@@ -118,11 +120,42 @@ function FittingSession() {
   const units = option?.units ?? 0;
   const activeLine: Line | undefined =
     current && variant ? { productId: current.id, variantId: variant.id, mode } : undefined;
-  const previewProducts = lines.flatMap((line) => products.filter((item) => item.id === line.productId));
+  const previewProductId = chosen?.productId === current?.id ? current?.id : undefined;
+  const previewVariantId = previewProductId ? variant?.id : undefined;
+  const garments = useMemo(() => {
+    const visible =
+      previewProductId && previewVariantId
+        ? addToLook(state.products, lines, {
+            productId: previewProductId,
+            variantId: previewVariantId,
+            mode,
+          })
+        : lines;
+    return visible.flatMap((line) => {
+      const product = state.products.find((item) => item.id === line.productId && !item.archived);
+      const variant = product?.variants.find((item) => item.id === line.variantId);
+      return product && variant ? [{ product, variant }] : [];
+    });
+  }, [lines, state.products, previewProductId, previewVariantId, mode]);
+  const mannequin = useMemo(
+    () => ({
+      body: manualBody,
+      garments,
+      shape,
+      skin,
+      tint,
+      sampleSkirt,
+    }),
+    [manualBody, garments, shape, skin, tint, sampleSkirt],
+  );
   const compareLook = customer.looks.find((x) => x.id === compare);
-  const change = (next: Line) => setLines((items) => addToLook(products, items, next));
+  const change = (next: Line) => {
+    setSampleSkirt(false);
+    setLines((items) => addToLook(products, items, next));
+  };
   function selectProduct(id: string) {
     setSelected(id);
+    setSampleSkirt(false);
     const next = catalog.find(({ product }) => product.id === id);
     const previous = lines.find((line) => line.productId === id);
     const option =
@@ -152,11 +185,11 @@ function FittingSession() {
     ? units + (units === 1 ? ' unidad disponible' : ' unidades disponibles')
     : 'Sin disponibilidad';
   return (
-    <div className="container content-page">
+    <div className="container content-page fitting-page">
       <PageHeading
         eyebrow="ATTIRA VIRTUAL FITTING"
         title="Probador virtual"
-        summary="Prueba prendas sobre tu propia foto o usa un avatar ajustado a tus medidas."
+        summary="Ajusta tus medidas y prueba prendas."
       />
       <div className="fitting-method" role="group" aria-label="Método del probador">
         <button
@@ -189,15 +222,25 @@ function FittingSession() {
             />
           ) : (
             <>
-              <MeasuresForm body={manualBody} onChange={setManualBody} compact />
+              <div className="mannequin-bases" role="group" aria-label="Base del maniquí">
+                <button type="button" aria-pressed={shape === 'soft'} onClick={() => setShape('soft')}>
+                  Femenina
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={shape === 'straight'}
+                  onClick={() => setShape('straight')}
+                >
+                  Masculina
+                </button>
+              </div>
+              <MeasuresForm
+                body={manualBody}
+                onChange={setManualBody}
+                compact
+                preview={mannequinDefaults(manualBody?.measures, shape)}
+              />
               <div className="divider" />
-              <label>
-                Estructura del avatar
-                <select value={shape} onChange={(e) => setShape(e.currentTarget.value as typeof shape)}>
-                  <option value="soft">Curvas suaves</option>
-                  <option value="straight">Líneas rectas</option>
-                </select>
-              </label>
               <div className="form-grid">
                 <label>
                   Tono de piel
@@ -224,7 +267,7 @@ function FittingSession() {
           )}
         </section>
         <section
-          className="avatar-panel"
+          className={'avatar-panel' + (withPhoto ? '' : ' mannequin-panel')}
           id="vista-probador"
           tabIndex={-1}
           aria-label="Vista del avatar"
@@ -256,11 +299,10 @@ function FittingSession() {
               )}
             </>
           ) : (
-            <>
-              <p className="eyebrow">VISTA ILUSTRATIVA</p>
-              <Avatar body={body} products={previewProducts} shape={shape} tint={tint} skin={skin} />
-              <p>Guía visual estilizada. Verifica el ajuste y la caída de la prenda en el showroom.</p>
-            </>
+            <MannequinPreview
+              options={mannequin}
+              onSampleSkirt={() => setSampleSkirt((visible) => !visible)}
+            />
           )}
         </section>
         <section className="panel fitting-controls">
@@ -354,13 +396,8 @@ function FittingSession() {
                   value={variant.id}
                   onChange={(event) => {
                     const variantId = event.currentTarget.value;
-                    setSelected(current.id);
                     setChosen({ productId: current.id, variantId });
-                    if (
-                      !withPhoto &&
-                      variants.some((item) => item.variant.id === variantId && item.units > 0)
-                    )
-                      change({ ...activeLine, variantId });
+                    setSampleSkirt(false);
                   }}
                 >
                   {variants.map(({ variant, units }) => (
@@ -378,10 +415,13 @@ function FittingSession() {
                 <button
                   className="button primary"
                   type="button"
-                  onClick={() => change(activeLine)}
+                  onClick={() => {
+                    change(activeLine);
+                    setChosen(undefined);
+                  }}
                   disabled={!units}
                 >
-                  {withPhoto ? 'Añadir al look' : 'Añadir al avatar'}
+                  Añadir al look
                 </button>
                 {front && (
                   <a className="text-link fitting-preview-link" href="#vista-probador">
@@ -410,6 +450,7 @@ function FittingSession() {
                   setTint('');
                   setSelected('');
                   setChosen(undefined);
+                  setSampleSkirt(false);
                 }}
               >
                 <RotateCcw size={16} />
@@ -432,7 +473,13 @@ function FittingSession() {
                       type="button"
                       className="icon-button"
                       aria-label={'Quitar ' + p?.name}
-                      onClick={() => setLines((x) => x.filter((y) => y.productId !== line.productId))}
+                      onClick={() => {
+                        setLines((x) => x.filter((y) => y.productId !== line.productId));
+                        if (selected === line.productId) {
+                          setSelected('');
+                          setChosen(undefined);
+                        }
+                      }}
                     >
                       <X size={15} />
                     </button>
@@ -523,6 +570,7 @@ function FittingSession() {
                     setLines(compareLook.lines);
                     setSelected(compareLook.lines[0]?.productId ?? '');
                     setChosen(undefined);
+                    setSampleSkirt(false);
                     if (compareLook.lines[0]) setMode(compareLook.lines[0].mode);
                     setCategory('');
                     setSize('');

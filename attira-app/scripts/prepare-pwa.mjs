@@ -4,7 +4,7 @@ const source = 'dist/sw.js';
 const files = (await readdir('dist/assets'))
   .filter(
     (file) =>
-      /\.(css|js|woff2)$/.test(file) &&
+      (/\.(css|js|woff2)$/.test(file) || /^mannequin-cc0-.+\.bin$/.test(file)) &&
       !/^(photoWorker|photoOnPage|photoProcessing|heic-converter)-/.test(file),
   )
   .sort();

@@ -10,8 +10,8 @@ Fuente **Encargo** significa ATTIRA Master Development Prompt. El README inicial
 | R04 | Variantes, estado físico y disponibilidad. §§11–12, 33 | Domain/rules, Stock, Product | Unitarias de fecha, estado contemporáneo, bloqueos y consulta futura | Demo |
 | R05 | Asignación separada de compra y alquiler, conflictos y extensión. §§11, 17–18 | Domain/operations, Cart, Work; migración de ocupación | Integración conflicto, márgenes, extensión y agotamiento | Demo, SQL inicial |
 | R06 | Medidas y consentimiento. §§13, 24, 30 | Measures, Account, Appointments | Unitarias rangos; E2E avatar, consentimiento y copia a cita | Demo |
-| R07 | Probador SVG y recomendación por categoría. §14 niveles 1–2 | Fitting/Avatar y Domain/rules | Unitarias de talla y E2E de cambio de trazo SVG/holguras | Demo |
-| R08 | 3D, foto, cámara y caída textil. §14 niveles 3–5, §36 fase 8 | Fitting/PhotoFitting, PhotoAvatar y photoAnalysis | Playwright móvil con análisis frontal y lateral, corrección y retirada del consentimiento | Aproximación 2D con foto. Activos 3D y simulación textil en hoja de ruta |
+| R07 | Probador por medidas y recomendación por categoría. §14 niveles 1–2 | Fitting/MannequinPreview, Measures y Domain/rules | Unitarias de talla y E2E de medidas y holguras | Demo con vista SVG de respaldo |
+| R08 | 3D, foto, cámara y caída textil. §14 niveles 3–5, §36 fase 8 | Fitting/MannequinPreview, PhotoFitting y photoAnalysis | Playwright para giro, medidas, prendas y foto frontal y lateral | Maniquí 3D anatómico con caída aproximada y probador fotográfico. Validación física y cámara en hoja de ruta |
 | R09 | Asesoría, presupuesto, conjunto y compartir. §§15–16, 23 | Stylist, Fitting, Account/Looks y Favorites | Unitarias de total y disponibilidad, E2E guardar look | Demo, grupos de favoritos y looks |
 | R10 | Checkout, pago, seguimiento y compra directa. §§17–18 | Commerce/Cart, Account, Work | Integración reintento y modalidad mixta, E2E alquiler y compra | Pago y entrega simulados |
 | R11 | Showroom, citas y preparación. §19 | Appointments, Work | Integración capacidad y ausencia de bloqueo, E2E cita y preparación | Demo |

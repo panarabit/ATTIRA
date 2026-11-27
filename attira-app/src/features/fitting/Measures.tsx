@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Ruler } from 'lucide-react';
 import { useApp } from '../../app/store';
@@ -35,20 +35,132 @@ function FitPreferenceField({
     </label>
   );
 }
+
+function MeasureSlider({
+  zone,
+  cm,
+  imperial,
+  onChange,
+}: {
+  zone: Zone;
+  cm: number;
+  imperial: boolean;
+  onChange: (cm: number | undefined) => void;
+}) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const typed = useRef(false);
+  const [draft, setDraft] = useState<string>();
+  const [invalid, setInvalid] = useState(false);
+  const [min, max] = zoneLimits[zone];
+  const factor = imperial ? 2.54 : 1;
+  const unit = imperial ? 'pulg.' : 'cm';
+  const name = zoneNames[zone];
+  const format = (value: number) => Number((value / factor).toFixed(imperial ? 2 : 1));
+  const shown = format(cm);
+  const amount = shown.toLocaleString('es-DO') + ' ' + unit;
+  function closeEditor(restoreFocus = false) {
+    setDraft(undefined);
+    setInvalid(false);
+    typed.current = false;
+    if (restoreFocus) requestAnimationFrame(() => button.current?.focus());
+  }
+  function commit(restoreFocus = false) {
+    if (draft === '') {
+      onChange(undefined);
+      closeEditor(restoreFocus);
+      return;
+    }
+    const value = Number(draft);
+    if (!draft?.trim() || !Number.isFinite(value) || value < format(min) || value > format(max)) {
+      setInvalid(true);
+      return;
+    }
+    if (typed.current) onChange(Math.min(max, Math.max(min, Number((value * factor).toFixed(2)))));
+    closeEditor(restoreFocus);
+  }
+  return (
+    <div className="measure-slider">
+      <label htmlFor={id}>{name}</label>
+      {draft === undefined ? (
+        <button
+          ref={button}
+          type="button"
+          className="measure-number"
+          aria-label={'Editar ' + name + ', ' + amount}
+          onClick={() => setDraft(String(shown))}
+        >
+          {amount}
+        </button>
+      ) : (
+        <input
+          className="measure-number-input"
+          type="number"
+          inputMode="decimal"
+          step="any"
+          autoFocus
+          aria-label={'Valor de ' + name + ' en ' + unit}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? id + '-error' : undefined}
+          title="Deja vacío para volver al valor de la base."
+          value={draft}
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => {
+            typed.current = true;
+            setDraft(event.currentTarget.value);
+          }}
+          onBlur={() => commit()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === 'Escape') event.preventDefault();
+            if (event.key === 'Enter') commit(true);
+            if (event.key === 'Escape') closeEditor(true);
+          }}
+        />
+      )}
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={0.1}
+        value={Math.round(cm * 10) / 10}
+        aria-valuetext={amount}
+        onChange={(event) => {
+          onChange(event.currentTarget.valueAsNumber);
+          closeEditor();
+        }}
+      />
+      {invalid && (
+        <small id={id + '-error'} className="field-error">
+          Usa entre {format(min)} y {format(max)} {unit}.
+        </small>
+      )}
+    </div>
+  );
+}
+
 export function MeasuresForm({
   body,
   onChange,
   compact = false,
+  preview,
 }: {
   body?: Body;
   onChange: (body: Body) => void;
   compact?: boolean;
+  preview?: Record<Zone, number>;
 }) {
   const [imperial, setImperial] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [draft, setDraft] = useState<Partial<Record<Zone, string>>>({});
+  const [draft, setDraft] = useState<Partial<Record<Zone, { text: string; cm?: number }>>>({});
   const { run, account } = useApp();
   const requireCustomer = useCustomerAction();
+  function updateMeasure(zone: Zone, cm: number | undefined) {
+    const measures: Measures = { ...body?.measures };
+    if (cm === undefined) delete measures[zone];
+    else measures[zone] = cm;
+    onChange({ measures, preference: body?.preference ?? 'Regular', updated: body?.updated ?? '' });
+  }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     requireCustomer(() => {
@@ -68,6 +180,17 @@ export function MeasuresForm({
     const [min, max] = zoneLimits[zone];
     const factor = imperial ? 2.54 : 1;
     const invalid = value !== undefined && (value < min || value > max);
+    const edit = draft[zone];
+    if (preview)
+      return (
+        <MeasureSlider
+          key={zone + (imperial ? '-in' : '-cm')}
+          zone={zone}
+          imperial={imperial}
+          cm={Math.min(max, Math.max(min, value ?? preview[zone]))}
+          onChange={(cm) => updateMeasure(zone, cm)}
+        />
+      );
     return (
       <label key={zone}>
         {zoneNames[zone]} <span className="muted">({imperial ? 'pulg.' : 'cm'})</span>
@@ -76,18 +199,18 @@ export function MeasuresForm({
           step="any"
           inputMode="decimal"
           aria-invalid={invalid || undefined}
-          value={draft[zone] ?? (value === undefined ? '' : Number((value / factor).toFixed(1)))}
+          value={
+            edit && edit.cm === value
+              ? edit.text
+              : value === undefined
+                ? ''
+                : Number((value / factor).toFixed(1))
+          }
           onChange={(event) => {
             const text = event.currentTarget.value;
-            setDraft((curr) => ({ ...curr, [zone]: text }));
-            const measures: Measures = { ...body?.measures };
-            if (!text) delete measures[zone];
-            else measures[zone] = Number((Number(text) * factor).toFixed(2));
-            onChange({
-              measures,
-              preference: body?.preference ?? 'Regular',
-              updated: body?.updated ?? '',
-            });
+            const cm = text ? Number((Number(text) * factor).toFixed(2)) : undefined;
+            setDraft((curr) => ({ ...curr, [zone]: { text, cm } }));
+            updateMeasure(zone, cm);
           }}
           placeholder={compact ? '' : String(Math.round((min + max) / (2 * factor)))}
         />
@@ -118,18 +241,22 @@ export function MeasuresForm({
           {imperial ? 'Usar cm' : 'Usar pulgadas'}
         </button>
       </div>
-      <p className="muted small">
-        {basicZones.filter((zone) => body?.measures[zone] !== undefined).length} de 5 medidas básicas.
-        Usa una cinta flexible.
-      </p>
-      <div className="form-grid">{basicZones.map(field)}</div>
-      <details>
-        <summary>Medidas adicionales y guía</summary>
-        <p>
-          Mide largos y contornos con una postura relajada. Para la entrepierna, mide desde la unión del
-          pantalón al borde inferior.
+      {!preview && (
+        <p className="muted small">
+          {basicZones.filter((zone) => body?.measures[zone] !== undefined).length} de 5 medidas básicas.
+          Usa una cinta flexible.
         </p>
-        <div className="form-grid">{extraZones.map(field)}</div>
+      )}
+      <div className={preview ? 'measure-slider-list' : 'form-grid'}>{basicZones.map(field)}</div>
+      <details>
+        <summary>{preview ? 'Medidas adicionales' : 'Medidas adicionales y guía'}</summary>
+        {!preview && (
+          <p>
+            Mide largos y contornos con una postura relajada. Para la entrepierna, mide desde la unión
+            del pantalón al borde inferior.
+          </p>
+        )}
+        <div className={preview ? 'measure-slider-list' : 'form-grid'}>{extraZones.map(field)}</div>
       </details>
       <FitPreferenceField
         value={body?.preference ?? 'Regular'}

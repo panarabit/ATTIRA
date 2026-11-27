@@ -54,10 +54,8 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
     requests.push({ url: request.url(), method: request.method(), body: request.postDataBuffer() });
   });
   await page.goto('/probador-virtual?p=vestido-iris&v=vestido-iris-s&date=' + shiftDay(today(), 4));
-  await page
-    .getByLabel(/Cintura/)
-    .first()
-    .fill('71');
+  const manualWaist = page.getByRole('slider', { name: 'Cintura', exact: true });
+  await manualWaist.fill('72');
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
   const upload = page.getByLabel('Foto frontal', { exact: true });
   await expect(upload).toBeDisabled();
@@ -177,7 +175,7 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
 
   await page.getByRole('button', { name: 'Quitar fotos y usar medidas manuales' }).click();
   await expect(avatar).toHaveCount(0);
-  await expect(page.getByLabel(/Cintura/).first()).toHaveValue('71');
+  await expect(manualWaist).toHaveValue('72');
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
   await expect(upload).toBeDisabled();
   await expect(avatar).toHaveCount(0);

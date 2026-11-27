@@ -18,22 +18,16 @@ test('boda, medidas, look, cita, reserva, devolución y calidad', async ({ page 
   await expect(page).toHaveURL(new RegExp('date=' + date));
   await page.getByRole('link', { name: 'Vestido Amatista', exact: true }).click();
   await page.getByRole('link', { name: 'Ver en el probador' }).click();
-  const path = page
-    .getByRole('img', { name: /proporciones cambian/ })
-    .locator('path')
-    .nth(4);
-  const original = await path.getAttribute('d');
-  await page.getByLabel('Estatura').fill('183');
-  await page.getByLabel('Pecho o busto').fill('83');
-  await page.getByLabel('Cintura').fill('63');
-  await page.getByLabel('Cadera').fill('90');
-  await expect(path).not.toHaveAttribute('d', original!);
+  await page.getByRole('slider', { name: 'Estatura' }).fill('183');
+  await page.getByRole('slider', { name: 'Pecho o busto' }).fill('83');
+  await page.getByRole('slider', { name: 'Cintura' }).fill('63');
+  await page.getByRole('slider', { name: 'Cadera' }).fill('90');
   await expect(page.getByText('Talla orientativa')).toBeVisible();
   await page.getByRole('checkbox', { name: /Acepto guardar estas medidas/ }).check();
   await page.getByRole('button', { name: 'Guardar mis medidas' }).click();
   await expect(page.getByText('Perfil de medidas guardado.')).toBeVisible();
   await page.getByLabel('Prenda o accesorio').selectOption('clutch-luz');
-  await page.getByRole('button', { name: 'Añadir al avatar' }).click();
+  await page.getByRole('button', { name: 'Añadir al look' }).click();
   await expect(page.getByText(/4,050/)).toBeVisible();
   await page.getByRole('button', { name: 'Guardar look' }).click();
   await expect(page.getByText('Look guardado en tu armario.')).toBeVisible();
