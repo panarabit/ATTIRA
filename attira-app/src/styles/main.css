@@ -1961,6 +1961,9 @@
     padding-top: 12px;
     border-top: 1px solid var(--line);
   }
+  .login-form .form-grid {
+    align-items: start;
+  }
   .login-footer {
     display: flex;
     align-items: center;
@@ -2398,6 +2401,7 @@
     }
     .login-hero,
     .login-entries,
+    .login-form .form-grid,
     .login-quick-grid,
     .accessories-grid {
       grid-template-columns: 1fr;
