@@ -10,7 +10,7 @@ import {
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../../app/store';
 import { Empty, PageHeading } from '../../components/ui';
-import { accounts } from '../../data/demo';
+import { customerDisplayName } from '../../data/demo';
 import { dayLabel, money, shiftDay, today } from '../../domain/rules';
 import { activeAppointment } from '../../domain/operations';
 import { areas, canAccess } from './adminAccess';
@@ -284,18 +284,16 @@ function Clients() {
   const { state } = useApp();
   return (
     <>
-      <h2>Perfiles ficticios</h2>
-      {accounts
-        .filter((x) => x.role === 'customer')
-        .map((x) => (
-          <article className="panel admin-gap" key={x.id}>
-            <h3>{x.name}</h3>
-            <p>
-              {state.orders.filter((y) => y.owner === x.id).length} pedidos ·{' '}
-              {state.appointments.filter((y) => y.owner === x.id).length} citas
-            </p>
-          </article>
-        ))}
+      <h2>Clientes de este navegador</h2>
+      {Object.keys(state.customers).map((id) => (
+        <article className="panel admin-gap" key={id}>
+          <h3>{customerDisplayName(state, id)}</h3>
+          <p>
+            {state.orders.filter((order) => order.owner === id).length} pedidos ·{' '}
+            {state.appointments.filter((appointment) => appointment.owner === id).length} citas
+          </p>
+        </article>
+      ))}
     </>
   );
 }
@@ -311,7 +309,12 @@ function Settings() {
         type="button"
         className="button outline"
         onClick={() => {
-          if (window.confirm('¿Restablecer los datos de demostración de este navegador?')) void reset();
+          if (
+            window.confirm(
+              '¿Restablecer la demostración y eliminar las cuentas registradas en este navegador?',
+            )
+          )
+            void reset();
         }}
       >
         Restablecer demostración

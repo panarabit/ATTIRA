@@ -182,7 +182,9 @@ test('pantalla inicial de acceso: enlace directo sin sesión, bloqueo admin, cie
   await page.goto('/probador-virtual?p=vestido-amatista&v=vestido-amatista-m');
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByText(/MODO DEMOSTRACIÓN/)).toBeVisible();
-  await page.getByRole('button', { name: 'Acceder en Soy cliente' }).click();
+  await page.getByLabel('Correo o usuario', { exact: true }).fill('lucia@demo.attira.do');
+  await page.getByLabel('Contraseña', { exact: true }).fill('attira-cliente');
+  await page.getByRole('button', { name: 'Entrar a mi cuenta' }).click();
   await expect(page).toHaveURL(/\/probador-virtual\?p=vestido-amatista&v=vestido-amatista-m$/);
 
   // 2. Cliente intentando abrir rutas administrativas recibe denegación de acceso
@@ -205,7 +207,9 @@ test('pantalla inicial de acceso: enlace directo sin sesión, bloqueo admin, cie
   // 4. Enlace directo administrativo sin sesión se recupera si el rol tiene permiso
   await page.goto('/admin/inventario');
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole('button', { name: 'Acceder en Administración' }).click();
+  await page.getByLabel('Usuario administrativo', { exact: true }).fill('admin');
+  await page.getByLabel('Contraseña administrativa', { exact: true }).fill('1234');
+  await page.getByRole('button', { name: 'Entrar al panel' }).click();
   await expect(page).toHaveURL(/\/admin\/inventario$/);
   await expect(page.getByRole('heading', { name: 'Inventario físico' })).toBeVisible();
   await page.getByRole('link', { name: 'Catálogo', exact: true }).click();
@@ -219,4 +223,60 @@ test('pantalla inicial de acceso: enlace directo sin sesión, bloqueo admin, cie
   await page.getByRole('button', { name: 'Asesoría', exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole('heading', { name: 'Resumen operativo' })).toBeVisible();
+});
+
+test('registro y acceso local de cliente con panel separado para admin', async ({ page }) => {
+  const name = 'Valeria Prueba';
+  const email = 'valeria@example.com';
+  const password = 'Attira-Prueba-27';
+  const loginButton = page.getByRole('button', { name: 'Entrar a mi cuenta' });
+  const signOut = () => page.getByRole('button', { name: 'Cerrar sesión', exact: true }).first().click();
+  async function signIn(identifier: string, secret: string) {
+    await page.getByLabel('Correo o usuario', { exact: true }).fill(identifier);
+    await page.getByLabel('Contraseña', { exact: true }).fill(secret);
+    await loginButton.click();
+  }
+  async function register(address: string) {
+    await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill(name);
+    await page.getByLabel('Correo electrónico', { exact: true }).fill(address);
+    await page.getByLabel('Elige una contraseña', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Registrarme', exact: true }).click();
+  }
+
+  await page.goto('/login');
+  await register(email);
+  await expect(page).toHaveURL(/\/catalogo$/);
+  await page.goto('/mi-cuenta');
+  await page.reload();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('attira.estate.v1'))).not.toContain(password);
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Acceso restringido' })).toBeVisible();
+  await signOut();
+
+  await register(email.toUpperCase());
+  await expect(page.getByRole('alert')).toContainText('Este correo ya tiene una cuenta');
+  await page.getByRole('button', { name: 'Iniciar sesión', exact: true }).click();
+  await signIn(email, 'incorrecta');
+  await expect(page.getByRole('alert')).toContainText('El usuario o la contraseña no son correctos');
+  await signIn(email.toUpperCase(), password);
+  await expect(page).toHaveURL(/\/catalogo$/);
+  await signOut();
+
+  await signIn('admin', '1234');
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('heading', { name: 'Resumen operativo' })).toBeVisible();
+  await page.getByRole('link', { name: 'Clientes', exact: true }).click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await signOut();
+
+  await signIn(email, password);
+  await expect(page).toHaveURL(/\/catalogo$/);
+  await page.goto('/mi-cuenta/configuracion');
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Borrar mi cuenta demo', exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await signIn(email, password);
+  await expect(page.getByRole('alert')).toContainText('El usuario o la contraseña no son correctos');
 });

@@ -290,6 +290,11 @@ export const accounts: Account[] = [
   { id: 'staff-manager', name: 'Gerencia', role: 'manager' },
 ];
 export const emptyCustomer = () => ({ cart: [], looks: [], favorites: [] });
+export function customerDisplayName(state: State, id: string) {
+  const customer = state.customers[id];
+  if (!customer) return 'Perfil anonimizado';
+  return customer.name || accounts.find((account) => account.id === id)?.name || 'Cliente registrado';
+}
 function initialUnits(products: Product[]): Unit[] {
   return products.flatMap((product) =>
     product.variants.flatMap((variant) =>

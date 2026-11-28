@@ -213,6 +213,7 @@ export interface Account {
   id: string;
   name: string;
   role: Role;
+  email?: string;
 }
 export interface Log {
   date: string;

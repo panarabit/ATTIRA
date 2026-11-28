@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../../app/store';
 import { Empty } from '../../components/ui';
-import { accounts } from '../../data/demo';
+import { customerDisplayName } from '../../data/demo';
 import {
   activeAppointment,
   advanceCare,
@@ -18,7 +18,6 @@ import {
 import { dayLabel, modeLabel, money, today, zoneNames } from '../../domain/rules';
 import type { AppointmentState, Order, Zone } from '../../domain/types';
 
-const ownerName = (id: string) => accounts.find((x) => x.id === id)?.name ?? 'Perfil anonimizado';
 export function OrdersAdmin({ type }: { type: string }) {
   const { state } = useApp();
   const [date, setDate] = useState('');
@@ -88,7 +87,8 @@ function OrderCard({ order }: { order: Order }) {
         <span className="status-label">{order.state}</span>
       </div>
       <p>
-        {ownerName(order.owner)} · {order.delivery} · {money(order.total)} · pago simulado
+        {customerDisplayName(state, order.owner)} · {order.delivery} · {money(order.total)} · pago
+        simulado
       </p>
       {order.address && <p>Dirección de ejemplo · {order.address}</p>}
       {order.eventDate && (
@@ -219,7 +219,7 @@ export function AppointmentsAdmin() {
                   <span className="status-label">{x.state}</span>
                 </div>
                 <p>
-                  {ownerName(x.owner)} · {x.reason} · {x.occasion}
+                  {customerDisplayName(state, x.owner)} · {x.reason} · {x.occasion}
                 </p>
                 <p className="small muted">
                   {x.id} {x.assignee ? '· ' + x.assignee : ''}
@@ -433,7 +433,7 @@ export function AlterationsAdmin() {
                   <span className="status-label">{x.state}</span>
                 </div>
                 <p>
-                  {ownerName(x.owner)} · {dayLabel(x.date)} · {modeLabel(x.mode)} ·{' '}
+                  {customerDisplayName(state, x.owner)} · {dayLabel(x.date)} · {modeLabel(x.mode)} ·{' '}
                   {x.permanent ? 'Permanente' : 'Reversible'}
                 </p>
                 <p>{x.notes}</p>

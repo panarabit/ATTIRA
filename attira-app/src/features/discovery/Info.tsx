@@ -94,9 +94,9 @@ export default function Info() {
         <PageHeading title="Privacidad de la demostración" />
         <section className="panel form-stack">
           <p>
-            Los perfiles y las operaciones de la demostración son ficticios. Guardamos medidas en tu
-            perfil únicamente después de tu autorización. Las citas y los ajustes incluyen medidas cuando
-            activas la opción de compartir.
+            Usa datos de prueba en la demostración. La cuenta que registres y su verificador de
+            contraseña se guardan en este navegador. Guardamos medidas en tu perfil después de tu
+            autorización. Las citas y los ajustes incluyen medidas cuando activas la opción de compartir.
           </p>
           <p>
             El probador quita los metadatos y conserva una copia temporal de la foto frontal en la
@@ -105,8 +105,8 @@ export default function Info() {
             las vistas y las medidas de la sesión se eliminan al quitar la foto o salir del probador.
           </p>
           <p>
-            Los demás registros se guardan en este navegador. El modo demostración funciona sin
-            autenticación remota.
+            Los demás registros también se guardan en este navegador. Usa el mismo navegador y perfil del
+            navegador para volver a tu cuenta.
           </p>
           <p>
             Puedes exportar o borrar tu perfil y retirar las medidas guardadas. El restablecimiento

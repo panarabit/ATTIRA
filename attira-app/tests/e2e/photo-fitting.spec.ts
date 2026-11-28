@@ -336,20 +336,17 @@ test('envía la foto frontal al mismo sitio tras autorizar la generación en lí
   test.setTimeout(75_000);
   const origin = 'https://attira.test';
   const requests: object[] = [];
-  let result: Buffer;
   await context.route(origin + '/**', async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/api/try-on') {
-      requests.push(route.request().postDataJSON());
-      await route.fulfill({ contentType: 'image/jpeg', body: result });
-      return;
-    }
     const response = await route.fetch({ url: baseURL + url.pathname + url.search });
     await route.fulfill({ response });
   });
   await openFitting(page, origin + '/probador-virtual?p=vestido-amatista');
   const photos = await testPhotos(page);
-  result = photos.side.buffer;
+  await context.route(origin + '/api/try-on', async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ contentType: 'image/jpeg', body: photos.side.buffer });
+  });
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
   await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
   await page.getByLabel('Foto frontal', { exact: true }).setInputFiles(photos.front);

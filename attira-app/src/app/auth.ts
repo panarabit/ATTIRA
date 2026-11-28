@@ -3,6 +3,7 @@ import type { Account } from '../domain/types';
 import { canAccess } from '../features/admin/adminAccess';
 
 export type AccessEntry = 'customer' | 'admin';
+export const demoAdminLogin = { username: 'admin', password: '1234' } as const;
 
 export interface DemoCredential {
   accountId: string;
@@ -85,9 +86,15 @@ export const demoCredentials: readonly DemoCredential[] = [
   },
 ];
 
-export function authenticateDemo(entry: AccessEntry, email: string, code: string): Account | undefined {
-  const normalizedEmail = email.trim().toLowerCase();
+export function authenticateDemo(
+  entry: AccessEntry,
+  identifier: string,
+  code: string,
+): Account | undefined {
+  const normalizedEmail = identifier.trim().toLowerCase();
   const normalizedCode = code.trim();
+  if (normalizedEmail === demoAdminLogin.username && normalizedCode === demoAdminLogin.password)
+    return accounts.find((account) => account.id === 'staff-admin');
   const match = demoCredentials.find(
     (item) =>
       item.entry === entry &&

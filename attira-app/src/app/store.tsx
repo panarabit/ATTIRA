@@ -2,9 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import type { ReactNode } from 'react';
 import { accounts, emptyCustomer } from '../data/demo';
 import { LocalRepository, stateKey } from '../data/repository';
+import type { NewCustomer } from '../data/repository';
 import type { Account, Customer, Line, State } from '../domain/types';
 import { sameLine } from '../domain/rules';
 import { owns } from '../domain/operations';
+import { authenticateDemo, type AccessEntry } from './auth';
 
 const guest: Account = { id: 'visitor', name: 'Invitado', role: 'visitor' };
 const repo = new LocalRepository(localStorage);
@@ -21,30 +23,37 @@ type AppStore = {
   notice: string;
   notify: (text: string) => void;
   signIn: (id: string) => Account;
+  signInWithCredentials: (entry: AccessEntry, identifier: string, password: string) => Promise<Account>;
+  registerCustomer: (input: NewCustomer) => Promise<Account>;
   signOut: () => void;
   run: Execute;
   reset: () => Promise<void>;
 };
 const Context = createContext<AppStore | null>(null);
-const readSessionAccount = () =>
-  accounts.find((x) => x.id === sessionStorage.getItem(sessionKey)) ?? guest;
+const readSessionAccount = () => {
+  const id = sessionStorage.getItem(sessionKey);
+  return id
+    ? (accounts.find((item) => item.id === id) ?? repo.findRegisteredAccount(id) ?? guest)
+    : guest;
+};
 
 export function Store({ children }: { children: ReactNode }) {
   const [state, setState] = useState(() => repo.read());
   const [account, setAccount] = useState(readSessionAccount);
   const [notice, notify] = useState('');
   useEffect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === stateKey) setState(repo.read());
-    };
-    const onPageShow = () => {
+    const refresh = () => {
+      setState(repo.read());
       setAccount(readSessionAccount());
     };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === stateKey || event.key === null) refresh();
+    };
     window.addEventListener('storage', onStorage);
-    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('pageshow', refresh);
     return () => {
       window.removeEventListener('storage', onStorage);
-      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('pageshow', refresh);
     };
   }, []);
   useEffect(() => {
@@ -52,13 +61,34 @@ export function Store({ children }: { children: ReactNode }) {
     const id = window.setTimeout(() => notify(''), 6200);
     return () => window.clearTimeout(id);
   }, [notice]);
-  const signIn = useCallback((id: string) => {
-    const next = accounts.find((x) => x.id === id) ?? guest;
+  const establishSession = useCallback((next: Account) => {
     if (next.role === 'visitor') sessionStorage.removeItem(sessionKey);
     else sessionStorage.setItem(sessionKey, next.id);
     setAccount(next);
     return next;
   }, []);
+  const signIn = useCallback(
+    (id: string) => establishSession(accounts.find((item) => item.id === id) ?? guest),
+    [establishSession],
+  );
+  const signInWithCredentials = useCallback(
+    async (entry: AccessEntry, identifier: string, password: string) => {
+      const matched =
+        authenticateDemo(entry, identifier, password) ??
+        (entry === 'customer' ? await repo.authenticateCustomer(identifier, password) : undefined);
+      if (!matched) throw Error('El usuario o la contraseña no son correctos.');
+      return establishSession(matched);
+    },
+    [establishSession],
+  );
+  const registerCustomer = useCallback(
+    async (input: NewCustomer) => {
+      const result = await repo.registerCustomer(input);
+      setState(result.state);
+      return establishSession(result.account);
+    },
+    [establishSession],
+  );
   const signOut = useCallback(() => {
     sessionStorage.removeItem(sessionKey);
     sessionStorage.removeItem(returnToKey);
@@ -96,6 +126,8 @@ export function Store({ children }: { children: ReactNode }) {
         notice,
         notify,
         signIn,
+        signInWithCredentials,
+        registerCustomer,
         signOut,
         run,
         reset,

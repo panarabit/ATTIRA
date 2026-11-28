@@ -35,6 +35,12 @@ describe('autenticación demo y permisos de ruta', () => {
     expect(resolvePostLoginDestination(inventory)).toBe('/admin');
   });
 
+  it('admite el usuario admin de prueba y exige la contraseña correcta', () => {
+    expect(authenticateDemo('admin', 'admin', '1234')).toBe(admin);
+    expect(authenticateDemo('customer', ' ADMIN ', '1234')).toBe(admin);
+    expect(authenticateDemo('admin', 'admin', '1235')).toBeUndefined();
+  });
+
   it('recupera enlaces directos tras iniciar sesión solo cuando el rol tiene permiso', () => {
     expect(
       resolvePostLoginDestination(customer, '/probador-virtual?p=vestido-amatista&v=vestido-amatista-s'),

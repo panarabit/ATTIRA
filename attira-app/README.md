@@ -30,6 +30,8 @@ El comando de navegador usa Chrome o Edge ya instalado en Windows si lo encuentr
 
 ## Guía rápida
 
+En **Crear cuenta**, registra tu nombre, correo y una contraseña de prueba. Puedes iniciar sesión con ese correo en el mismo navegador. En **Administración**, usa el usuario de prueba `admin` y la contraseña `1234` para abrir el panel operativo.
+
 1. Entra como **Cliente Lucía** desde **Modo demostración**. Busca una boda en una fecha futura con presupuesto de RD$5,200 en alquiler.
 2. Abre **Vestido Amatista** y selecciona **Ver en el probador**. Usa medidas ficticias en cm. Por ejemplo, estatura 170, pecho 83, cintura 63, cadera 90 y hombros 36. Usa el consentimiento si deseas guardar las medidas.
 3. Añade **Clutch Luz**. Guarda el look, agenda una prueba y conserva la preselección. La cita queda en la agenda y la prenda sigue su calendario de alquiler.
@@ -37,7 +39,7 @@ El comando de navegador usa Chrome o Edge ya instalado en Windows si lo encuentr
 5. Cambia a **Administración**. En **Citas** prepara el look. En **Logística** avanza el pedido hasta la devolución. En **ATTIRA Care** completa el ciclo y aprueba el control de calidad para liberar cada unidad.
 6. Para compra directa, entra como **Cliente Manuel**, abre **Esmoquin Medianoche** desde **Compra**, selecciona talla y confirma. La unidad se marca como vendida.
 
-Para reiniciar todos los registros locales, abre **Modo demostración → Restablecer datos demo** y confirma. Para borrar o exportar solamente tus datos, usa **Mi cuenta → Privacidad**.
+**Modo demostración → Restablecer datos demo** borra las cuentas registradas y los registros locales. Para borrar o exportar tus propios datos, usa **Mi cuenta → Privacidad**.
 
 ## Documentación
 
