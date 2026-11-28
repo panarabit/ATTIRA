@@ -30,7 +30,7 @@ El comando de navegador usa Chrome o Edge ya instalado en Windows si lo encuentr
 
 ## Guía rápida
 
-En **Crear cuenta**, registra tu nombre, correo y una contraseña de prueba. Puedes iniciar sesión con ese correo en el mismo navegador. En **Administración**, usa el usuario de prueba `admin` y la contraseña `1234` para abrir el panel operativo.
+En **Crear cuenta**, registra tu nombre, correo y una contraseña de prueba. Puedes iniciar sesión con ese correo en el mismo navegador. En el mismo formulario, usa `admin` y la contraseña `1234` para abrir el panel operativo de demostración.
 
 1. Entra como **Cliente Lucía** desde **Modo demostración**. Busca una boda en una fecha futura con presupuesto de RD$5,200 en alquiler.
 2. Abre **Vestido Amatista** y selecciona **Ver en el probador**. Usa medidas ficticias en cm. Por ejemplo, estatura 170, pecho 83, cintura 63, cadera 90 y hombros 36. Usa el consentimiento si deseas guardar las medidas.

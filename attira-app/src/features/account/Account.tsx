@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarDays, Heart, LogOut, ScanLine, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
+import { CalendarDays, Heart, LogOut, ScanLine } from 'lucide-react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom';
-import {
-  demoAdminLogin,
-  demoCredentials,
-  resolvePostLoginDestination,
-  sanitizeReturnTo,
-  type AccessEntry,
-} from '../../app/auth';
+import { demoAdminLogin, resolvePostLoginDestination, sanitizeReturnTo } from '../../app/auth';
 import { returnToKey, useApp } from '../../app/store';
 import { Empty, Logo, PageHeading, ProductCard } from '../../components/ui';
 import { accounts } from '../../data/demo';
@@ -24,10 +18,9 @@ export function Login() {
   const nav = useNavigate();
   const { signIn, signInWithCredentials, registerCustomer, signOut, account, reset, notify } = useApp();
   const stateReturnTo = sanitizeReturnTo((state as { returnTo?: unknown } | null)?.returnTo);
-  type AccessForm = AccessEntry | 'register';
   const [registering, setRegistering] = useState(false);
-  const [pending, setPending] = useState<AccessForm>();
-  const [error, setError] = useState<{ form: AccessForm; message: string }>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (stateReturnTo) sessionStorage.setItem(returnToKey, stateReturnTo);
@@ -35,356 +28,203 @@ export function Login() {
 
   const pendingDestination = stateReturnTo ?? sanitizeReturnTo(sessionStorage.getItem(returnToKey));
 
-  const openAccount = (target: Account) => {
+  function openAccount(target: Account) {
     sessionStorage.removeItem(returnToKey);
     nav(resolvePostLoginDestination(target, pendingDestination), { replace: true });
-  };
-  const enter = (id: string) => openAccount(signIn(id));
+  }
 
-  async function submitAccess(event: FormEvent<HTMLFormElement>, form: AccessForm) {
+  async function submitAccess(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const data = new FormData(event.currentTarget);
     const password = String(data.get('password') ?? '');
-    setPending(form);
-    setError(undefined);
+    setPending(true);
+    setError('');
     try {
-      const target =
-        form === 'register'
-          ? await registerCustomer({
-              name: String(data.get('name') ?? ''),
-              email: String(data.get('email') ?? ''),
-              password,
-            })
-          : await signInWithCredentials(form, String(data.get('identifier') ?? ''), password);
+      const target = registering
+        ? await registerCustomer({
+            name: String(data.get('name') ?? ''),
+            email: String(data.get('email') ?? ''),
+            password,
+          })
+        : await signInWithCredentials(String(data.get('identifier') ?? ''), password);
       openAccount(target);
     } catch (cause) {
-      setError({
-        form,
-        message: cause instanceof Error ? cause.message : 'No se pudo abrir la sesión.',
-      });
+      setError(cause instanceof Error ? cause.message : 'No se pudo abrir la sesión.');
     } finally {
-      setPending(undefined);
+      setPending(false);
     }
   }
 
-  function showRegistration(value: boolean) {
-    setError(undefined);
-    setRegistering(value);
-  }
-
-  const customerAccounts = accounts.filter((x) => x.role === 'customer');
-  const operationalAccounts = accounts.filter((x) => !['admin', 'customer', 'visitor'].includes(x.role));
+  const quickAccounts = accounts.filter((item) =>
+    ['demo-ada', 'demo-luis', 'staff-admin', 'staff-stock'].includes(item.id),
+  );
+  const otherAccounts = accounts.filter(
+    (item) => !quickAccounts.includes(item) && item.role !== 'visitor',
+  );
 
   return (
     <div className="login-shell">
-      <div className="container login-page">
-        <header className="login-hero">
-          <div className="login-brand-column">
-            <Logo lockup />
-            <p className="eyebrow">MODO DEMOSTRACIÓN · NAVEGADOR LOCAL</p>
-            <h1>Tu entrada a ATTIRA</h1>
-            <p className="login-lead">
-              Crea una cuenta para guardar tus looks, citas y medidas en este navegador.
-            </p>
-            {pendingDestination && (
-              <p className="login-destination-hint" role="status">
-                <Sparkles size={16} aria-hidden="true" />
-                <span>
-                  Ruta solicitada: <code>{pendingDestination}</code>. Se abrirá automáticamente si el
-                  perfil elegido tiene permiso.
-                </span>
-              </p>
-            )}
-            {account.role !== 'visitor' && (
-              <div className="login-active-session" role="status">
-                <span>
-                  Sesión activa: <strong>{account.name}</strong>
-                </span>
-                <div className="inline-actions">
-                  <Link
-                    className="button outline"
-                    to={account.role === 'customer' ? '/catalogo' : '/admin'}
-                  >
-                    {account.role === 'customer' ? 'Ir al catálogo' : 'Ir al panel'}
-                  </Link>
-                  <button
-                    className="link-button"
-                    type="button"
-                    onClick={() => {
-                      signOut();
-                      notify('Sesión finalizada.');
-                      nav('/login', { replace: true });
-                    }}
-                  >
-                    <LogOut size={16} aria-hidden="true" /> Cerrar sesión
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          <div className="login-editorial" aria-hidden="true">
-            <img src="/images/editorial.jpg" alt="" />
-            <span>
-              ATTIRA <i /> GRAN SANTO DOMINGO
-            </span>
-          </div>
+      <section className="login-card" aria-labelledby="login-title">
+        <header className="login-card-header">
+          <Logo dark />
+          <h1 id="login-title">{registering ? 'Crea tu cuenta' : 'Inicia sesión'}</h1>
         </header>
 
-        <div className="login-entries" role="region" aria-label="Entradas de demostración">
-          <section className="panel login-card" aria-labelledby="entry-customer-heading">
-            <div className="login-card-header">
-              <div className="subheading">
-                <UserRound size={22} aria-hidden="true" />
-                <h2 id="entry-customer-heading">Soy cliente</h2>
-              </div>
-            </div>
-
-            <div className="inline-actions" role="group" aria-label="Acceso de cliente">
+        {account.role !== 'visitor' && (
+          <div className="login-active-session">
+            <p>
+              Sesión activa como <strong>{account.name}</strong>.
+            </p>
+            <div className="inline-actions">
+              <Link className="text-link" to={account.role === 'customer' ? '/catalogo' : '/admin'}>
+                {account.role === 'customer' ? 'Ir al catálogo' : 'Ir al panel'}
+              </Link>
               <button
+                className="link-button"
                 type="button"
-                className={'button ' + (registering ? 'outline' : 'primary')}
-                aria-pressed={!registering}
-                disabled={!!pending}
-                onClick={() => showRegistration(false)}
+                onClick={() => {
+                  signOut();
+                  notify('Sesión finalizada.');
+                  nav('/login', { replace: true });
+                }}
               >
-                Iniciar sesión
-              </button>
-              <button
-                type="button"
-                className={'button ' + (registering ? 'primary' : 'outline')}
-                aria-pressed={registering}
-                disabled={!!pending}
-                onClick={() => showRegistration(true)}
-              >
-                Crear cuenta
+                Cerrar sesión
               </button>
             </div>
+          </div>
+        )}
 
-            {registering ? (
-              <form
-                key="register"
-                className="form-stack login-form"
-                onSubmit={(event) => void submitAccess(event, 'register')}
-              >
-                <label>
-                  Nombre
-                  <input name="name" autoComplete="name" maxLength={100} required />
-                </label>
-                <div className="form-grid">
-                  <label>
-                    Correo electrónico
-                    <input name="email" type="email" autoComplete="email" maxLength={254} required />
-                  </label>
-                  <div>
-                    <label>
-                      Elige una contraseña
-                      <input
-                        name="password"
-                        type="password"
-                        autoComplete="new-password"
-                        minLength={customerPasswordMinimum}
-                        maxLength={customerPasswordMaximum}
-                        aria-describedby="registration-password-hint"
-                        required
-                      />
-                    </label>
-                    <small className="muted" id="registration-password-hint">
-                      Al menos {customerPasswordMinimum} caracteres.
-                    </small>
-                  </div>
-                </div>
-                {error?.form === 'register' && (
-                  <p role="alert" className="field-error small">
-                    {error.message}
-                  </p>
-                )}
-                <div className="inline-actions">
-                  <button type="submit" className="button primary" disabled={!!pending}>
-                    {pending === 'register' ? 'Creando cuenta…' : 'Registrarme'}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form
-                key="sign-in"
-                className="form-stack login-form"
-                onSubmit={(event) => void submitAccess(event, 'customer')}
-              >
-                <div className="form-grid">
-                  <label>
-                    Correo o usuario
-                    <input
-                      name="identifier"
-                      autoComplete="username"
-                      autoCapitalize="none"
-                      maxLength={254}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Contraseña
-                    <input
-                      name="password"
-                      type="password"
-                      autoComplete="current-password"
-                      maxLength={customerPasswordMaximum}
-                      required
-                    />
-                  </label>
-                </div>
-                {error?.form === 'customer' && (
-                  <p role="alert" className="field-error small">
-                    {error.message}
-                  </p>
-                )}
-                <div className="inline-actions">
-                  <button type="submit" className="button primary" disabled={!!pending}>
-                    {pending === 'customer' ? 'Iniciando sesión…' : 'Entrar a mi cuenta'}
-                  </button>
-                </div>
-              </form>
-            )}
+        <form
+          key={registering ? 'register' : 'sign-in'}
+          className="form-stack login-form"
+          onSubmit={(event) => void submitAccess(event)}
+        >
+          {registering ? (
+            <>
+              <label>
+                Nombre
+                <input name="name" autoComplete="name" maxLength={100} required />
+              </label>
+              <label>
+                Correo electrónico
+                <input name="email" type="email" autoComplete="email" maxLength={254} required />
+              </label>
+            </>
+          ) : (
+            <label>
+              Correo o usuario
+              <input
+                name="identifier"
+                autoComplete="username"
+                autoCapitalize="none"
+                maxLength={254}
+                required
+              />
+            </label>
+          )}
+          <label>
+            {registering ? 'Elige una contraseña' : 'Contraseña'}
+            <input
+              name="password"
+              type="password"
+              autoComplete={registering ? 'new-password' : 'current-password'}
+              minLength={registering ? customerPasswordMinimum : undefined}
+              maxLength={customerPasswordMaximum}
+              aria-describedby={registering ? 'registration-password-hint' : undefined}
+              required
+            />
+          </label>
+          {registering && (
+            <p className="small muted login-password-hint" id="registration-password-hint">
+              Al menos {customerPasswordMinimum} caracteres.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="field-error small">
+              {error}
+            </p>
+          )}
+          <button type="submit" className="button primary" disabled={pending}>
+            {registering
+              ? pending
+                ? 'Creando cuenta…'
+                : 'Registrarme'
+              : pending
+                ? 'Iniciando sesión…'
+                : 'Entrar'}
+          </button>
+        </form>
 
-            <div className="login-quick-box">
-              <p className="login-quick-title">Entrada rápida con cuenta de prueba</p>
-              <div className="login-quick-grid">
-                {customerAccounts.map((item) => {
-                  const cred = demoCredentials.find((c) => c.accountId === item.id);
-                  return (
-                    <div className="login-quick-item" key={item.id}>
-                      <button
-                        type="button"
-                        className="button outline login-quick-btn"
-                        disabled={!!pending}
-                        onClick={() => enter(item.id)}
-                      >
-                        Entrar como {item.name}
-                      </button>
-                      {cred && <small className="muted">{cred.email}</small>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
-
-          <section className="panel login-card login-card-admin" aria-labelledby="entry-admin-heading">
-            <div className="login-card-header">
-              <div className="subheading">
-                <ShieldCheck size={22} aria-hidden="true" />
-                <h2 id="entry-admin-heading">Administración</h2>
-              </div>
-              <p className="muted small">
-                Usuario de prueba <strong>{demoAdminLogin.username}</strong>. Contraseña{' '}
-                <strong>{demoAdminLogin.password}</strong>.
-              </p>
-            </div>
-
-            <form
-              className="form-stack login-form"
-              onSubmit={(event) => void submitAccess(event, 'admin')}
-            >
-              <div className="form-grid">
-                <label>
-                  Usuario administrativo
-                  <input
-                    name="identifier"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    maxLength={254}
-                    required
-                  />
-                </label>
-                <label>
-                  Contraseña administrativa
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    maxLength={customerPasswordMaximum}
-                    required
-                  />
-                </label>
-              </div>
-              {error?.form === 'admin' && (
-                <p role="alert" className="field-error small">
-                  {error.message}
-                </p>
-              )}
-              <div className="inline-actions">
-                <button type="submit" className="button primary" disabled={!!pending}>
-                  {pending === 'admin' ? 'Iniciando sesión…' : 'Entrar al panel'}
-                </button>
-              </div>
-            </form>
-
-            <div className="login-quick-box">
-              <p className="login-quick-title">Entrada rápida con cuenta de prueba</p>
-              <div className="login-quick-grid">
-                <div className="login-quick-item">
-                  <button
-                    className="button primary login-quick-btn"
-                    type="button"
-                    disabled={!!pending}
-                    onClick={() => enter('staff-admin')}
-                  >
-                    Entrar como Administración
-                  </button>
-                  <small className="muted">admin@demo.attira.do · Acceso total</small>
-                </div>
-                <div className="login-quick-item">
-                  <button
-                    className="button outline login-quick-btn"
-                    type="button"
-                    disabled={!!pending}
-                    onClick={() => enter('staff-stock')}
-                  >
-                    Entrar como Inventario
-                  </button>
-                  <small className="muted">inventario@demo.attira.do · Catálogo y stock</small>
-                </div>
-              </div>
-              <details className="login-roles-details">
-                <summary>Otros roles operativos de prueba</summary>
-                <div className="inline-actions">
-                  {operationalAccounts
-                    .filter((item) => item.id !== 'staff-stock')
-                    .map((item) => (
-                      <button
-                        type="button"
-                        className="button outline"
-                        key={item.id}
-                        disabled={!!pending}
-                        onClick={() => enter(item.id)}
-                      >
-                        {item.name}
-                      </button>
-                    ))}
-                </div>
-              </details>
-            </div>
-          </section>
-        </div>
-
-        <footer className="login-footer">
-          <p className="muted small">Usa datos de prueba para crear una cuenta en la demostración.</p>
+        <p className="login-switch small">
+          {registering ? '¿Ya tienes una cuenta?' : '¿Primera vez en ATTIRA?'}{' '}
           <button
             className="link-button"
             type="button"
+            disabled={pending}
             onClick={() => {
-              if (
-                window.confirm(
-                  '¿Restablecer la demostración y eliminar las cuentas registradas en este navegador?',
-                )
-              )
-                void reset();
+              setError('');
+              setRegistering(!registering);
             }}
           >
-            Restablecer datos demo
+            {registering ? 'Iniciar sesión' : 'Crear cuenta'}
           </button>
-        </footer>
-      </div>
+        </p>
+
+        <details className="login-demo small">
+          <summary>Modo demostración</summary>
+          <div className="login-demo-content">
+            <p>
+              La cuenta se guarda en este navegador. Para probar la administración, usa{' '}
+              <strong>{demoAdminLogin.username}</strong> y <strong>{demoAdminLogin.password}</strong>.
+            </p>
+            <div className="login-demo-accounts">
+              {quickAccounts.map((item) => (
+                <button
+                  type="button"
+                  className="button outline"
+                  key={item.id}
+                  disabled={pending}
+                  onClick={() => openAccount(signIn(item.id))}
+                >
+                  Entrar como {item.name}
+                </button>
+              ))}
+            </div>
+            <details>
+              <summary>Otros roles operativos de prueba</summary>
+              <div className="inline-actions">
+                {otherAccounts.map((item) => (
+                  <button
+                    type="button"
+                    className="button outline"
+                    key={item.id}
+                    disabled={pending}
+                    onClick={() => openAccount(signIn(item.id))}
+                  >
+                    {item.name}
+                  </button>
+                ))}
+              </div>
+            </details>
+            <button
+              className="link-button"
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    '¿Restablecer la demostración y eliminar las cuentas registradas en este navegador?',
+                  )
+                )
+                  void reset();
+              }}
+            >
+              Restablecer datos demo
+            </button>
+          </div>
+        </details>
+      </section>
     </div>
   );
 }

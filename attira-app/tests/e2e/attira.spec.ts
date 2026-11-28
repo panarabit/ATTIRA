@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 
 async function login(page: Page, label: string) {
   await page.goto('/login');
+  await page.getByText('Modo demostración', { exact: true }).click();
   await page.getByRole('button', { name: label, exact: true }).click();
 }
 test('boda, medidas, look, cita, reserva, devolución y calidad', async ({ page }) => {
@@ -119,9 +120,8 @@ test('navegación móvil, filtros vacíos, recarga y accesibilidad de acceso y p
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Tu entrada a ATTIRA' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Soy cliente' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Administración' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Inicia sesión' })).toBeVisible();
+  await expect(page.locator('main form')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const loginA11y = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
@@ -130,6 +130,7 @@ test('navegación móvil, filtros vacíos, recarga y accesibilidad de acceso y p
     [],
   );
 
+  await page.getByText('Modo demostración', { exact: true }).click();
   await page.getByRole('button', { name: 'Entrar como Cliente Lucía', exact: true }).click();
   await expect(page).toHaveURL(/\/catalogo$/);
 
@@ -181,10 +182,10 @@ test('pantalla inicial de acceso: enlace directo sin sesión, bloqueo admin, cie
   // 1. Enlace directo de cliente sin sesión redirige a login y recupera el destino tras entrar
   await page.goto('/probador-virtual?p=vestido-amatista&v=vestido-amatista-m');
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByText(/MODO DEMOSTRACIÓN/)).toBeVisible();
+  await expect(page.getByText('Modo demostración', { exact: true })).toBeVisible();
   await page.getByLabel('Correo o usuario', { exact: true }).fill('lucia@demo.attira.do');
   await page.getByLabel('Contraseña', { exact: true }).fill('attira-cliente');
-  await page.getByRole('button', { name: 'Entrar a mi cuenta' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/\/probador-virtual\?p=vestido-amatista&v=vestido-amatista-m$/);
 
   // 2. Cliente intentando abrir rutas administrativas recibe denegación de acceso
@@ -207,9 +208,9 @@ test('pantalla inicial de acceso: enlace directo sin sesión, bloqueo admin, cie
   // 4. Enlace directo administrativo sin sesión se recupera si el rol tiene permiso
   await page.goto('/admin/inventario');
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel('Usuario administrativo', { exact: true }).fill('admin');
-  await page.getByLabel('Contraseña administrativa', { exact: true }).fill('1234');
-  await page.getByRole('button', { name: 'Entrar al panel' }).click();
+  await page.getByLabel('Correo o usuario', { exact: true }).fill('admin');
+  await page.getByLabel('Contraseña', { exact: true }).fill('1234');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/inventario$/);
   await expect(page.getByRole('heading', { name: 'Inventario físico' })).toBeVisible();
   await page.getByRole('link', { name: 'Catálogo', exact: true }).click();
@@ -219,6 +220,7 @@ test('pantalla inicial de acceso: enlace directo sin sesión, bloqueo admin, cie
   await page.getByRole('button', { name: 'Cerrar sesión' }).first().click();
   await page.goto('/admin/inventario');
   await expect(page).toHaveURL(/\/login$/);
+  await page.getByText('Modo demostración', { exact: true }).click();
   await page.getByText('Otros roles operativos de prueba').click();
   await page.getByRole('button', { name: 'Asesoría', exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);
@@ -229,7 +231,7 @@ test('registro y acceso local de cliente con panel separado para admin', async (
   const name = 'Valeria Prueba';
   const email = 'valeria@example.com';
   const password = 'Attira-Prueba-27';
-  const loginButton = page.getByRole('button', { name: 'Entrar a mi cuenta' });
+  const loginButton = page.getByRole('button', { name: 'Entrar', exact: true });
   const signOut = () => page.getByRole('button', { name: 'Cerrar sesión', exact: true }).first().click();
   async function signIn(identifier: string, secret: string) {
     await page.getByLabel('Correo o usuario', { exact: true }).fill(identifier);

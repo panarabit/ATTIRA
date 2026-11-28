@@ -11,6 +11,7 @@ const detectorGraph = /\/assets\/pose-detector-[^/]+\.json$/;
 async function openFitting(page: Page, path = '/probador-virtual') {
   await page.goto(path);
   await expect(page).toHaveURL(/\/login$/);
+  await page.getByText('Modo demostración', { exact: true }).click();
   await page.getByRole('button', { name: 'Entrar como Cliente Lucía', exact: true }).click();
   await expect(page).toHaveURL(/\/probador-virtual/);
 }

@@ -6,7 +6,7 @@ import type { NewCustomer } from '../data/repository';
 import type { Account, Customer, Line, State } from '../domain/types';
 import { sameLine } from '../domain/rules';
 import { owns } from '../domain/operations';
-import { authenticateDemo, type AccessEntry } from './auth';
+import { authenticateDemo } from './auth';
 
 const guest: Account = { id: 'visitor', name: 'Invitado', role: 'visitor' };
 const repo = new LocalRepository(localStorage);
@@ -23,7 +23,7 @@ type AppStore = {
   notice: string;
   notify: (text: string) => void;
   signIn: (id: string) => Account;
-  signInWithCredentials: (entry: AccessEntry, identifier: string, password: string) => Promise<Account>;
+  signInWithCredentials: (identifier: string, password: string) => Promise<Account>;
   registerCustomer: (input: NewCustomer) => Promise<Account>;
   signOut: () => void;
   run: Execute;
@@ -72,10 +72,11 @@ export function Store({ children }: { children: ReactNode }) {
     [establishSession],
   );
   const signInWithCredentials = useCallback(
-    async (entry: AccessEntry, identifier: string, password: string) => {
+    async (identifier: string, password: string) => {
       const matched =
-        authenticateDemo(entry, identifier, password) ??
-        (entry === 'customer' ? await repo.authenticateCustomer(identifier, password) : undefined);
+        authenticateDemo('customer', identifier, password) ??
+        authenticateDemo('admin', identifier, password) ??
+        (await repo.authenticateCustomer(identifier, password));
       if (!matched) throw Error('El usuario o la contraseña no son correctos.');
       return establishSession(matched);
     },

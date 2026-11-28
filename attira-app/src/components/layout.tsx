@@ -74,21 +74,19 @@ export function Layout() {
       <a href="#contenido" className="skip">
         Ir al contenido
       </a>
-      <div className="demo-bar">
-        <span>Gran Santo Domingo</span>
-        <span className="demo-dot" aria-hidden="true" />
-        <Link to="/login">Modo demostración</Link>
-        {!unauthenticated && (
-          <>
-            <span className="demo-dot" aria-hidden="true" />
-            <span className="demo-session-name">{account.name}</span>
-            <button type="button" className="demo-logout" onClick={handleSignOut}>
-              <LogOut size={13} aria-hidden="true" /> Cerrar sesión
-            </button>
-          </>
-        )}
-      </div>
-      {!unauthenticated && (
+      {!isLoginRoute && (
+        <div className="demo-bar">
+          <span>Gran Santo Domingo</span>
+          <span className="demo-dot" aria-hidden="true" />
+          <Link to="/login">Modo demostración</Link>
+          <span className="demo-dot" aria-hidden="true" />
+          <span className="demo-session-name">{account.name}</span>
+          <button type="button" className="demo-logout" onClick={handleSignOut}>
+            <LogOut size={13} aria-hidden="true" /> Cerrar sesión
+          </button>
+        </div>
+      )}
+      {!isLoginRoute && (
         <header className="site-header">
           <div className="nav-wrap">
             <Logo />
@@ -134,7 +132,7 @@ export function Layout() {
       <main id="contenido" tabIndex={-1}>
         <Outlet />
       </main>
-      {!unauthenticated && (
+      {!isLoginRoute && (
         <>
           <footer className="site-footer">
             <div className="container footer-grid">
