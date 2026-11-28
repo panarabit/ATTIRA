@@ -1,11 +1,18 @@
 import type { Product } from '../../domain/types';
 import type { FrontPhoto } from './photoAnalysis';
+import { hostedFittingOrigin, localFittingOrigin, tryOnRoute, tryOnService } from './photoEndpoint';
 import type { PhotoRenderProgress } from './photoOutfit';
 
 type LocalEvent =
   | { kind: 'progress'; value: number; message: string }
   | { kind: 'result'; image: string }
   | { kind: 'error' };
+
+export class PhotoEngineError extends Error {
+  constructor(public readonly code: 'unavailable' | 'busy' | 'missing_reference') {
+    super(code);
+  }
+}
 
 function base64(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
@@ -36,6 +43,8 @@ async function readResult(
       result = new Blob([Uint8Array.from(atob(event.image), (char) => char.charCodeAt(0))], {
         type: 'image/png',
       });
+    } else if (event.kind === 'error') {
+      throw new Error('El generador no pudo completar la foto.');
     }
   }
   try {
@@ -51,6 +60,7 @@ async function readResult(
       }
       if (done) {
         if (pending.trim()) readEvent(pending);
+        if (!result?.size) throw new Error('El generador no devolvió una imagen.');
         return result;
       }
     }
@@ -60,43 +70,65 @@ async function readResult(
   }
 }
 
+async function checkLocalService(endpoint: string, options: RequestInit) {
+  const response = await fetch(endpoint, options);
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
+    await response.body?.cancel();
+    throw new PhotoEngineError('unavailable');
+  }
+  const status = (await response.json()) as { service?: string; available?: boolean };
+  if (status?.service !== tryOnService || status.available !== true)
+    throw new PhotoEngineError('unavailable');
+}
+
 export async function generateLocalClothes(
   portrait: NonNullable<FrontPhoto['portrait']>,
   clothes: Product[],
   signal: AbortSignal,
   report: (progress: PhotoRenderProgress) => void,
 ) {
-  // The desktop engine accepts photos only on loopback. Hosted generation stays in the browser.
-  if (
-    location.protocol !== 'http:' ||
-    !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ||
-    !clothes.length ||
-    clothes.some((product) => !product.image)
-  )
-    return;
+  if (clothes.some((product) => !product.image)) throw new PhotoEngineError('missing_reference');
+  const hosted = location.origin === hostedFittingOrigin;
+  const local =
+    location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  if (!hosted && !local) throw new PhotoEngineError('unavailable');
+  const endpoint = hosted ? localFittingOrigin + tryOnRoute : tryOnRoute;
+  const options: RequestInit & { targetAddressSpace?: 'loopback' } = {
+    signal,
+    credentials: 'omit',
+    cache: 'no-store',
+    redirect: 'error',
+  };
+  if (hosted) options.targetAddressSpace = 'loopback';
+  report({ value: 14, message: 'Conectando con el generador local…' });
+  let response: Response;
   try {
+    // Identify the companion before sending the photo to a port used by local apps.
+    if (hosted) await checkLocalService(endpoint, options);
     const photo = await base64(portrait.image);
     signal.throwIfAborted();
-    const response = await fetch('/api/try-on', {
+    response = await fetch(endpoint, {
+      ...options,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
       body: JSON.stringify({
         photo,
-        productId: clothes[0]!.id,
         productIds: clothes.map(({ id }) => id),
         marks: portrait.marks,
       }),
-      signal,
     });
-    if (response.ok) {
-      const type = response.headers.get('content-type') ?? '';
-      if (type.startsWith('image/')) return await response.blob();
-      if (type.includes('application/x-ndjson') && response.body)
-        return await readResult(response.body, signal, report);
-    }
-    await response.body?.cancel();
   } catch {
     signal.throwIfAborted();
+    throw new PhotoEngineError('unavailable');
   }
-  return undefined;
+  const type = response.headers.get('content-type') ?? '';
+  if (response.ok && type.startsWith('image/')) return response.blob();
+  if (response.ok && type.includes('application/x-ndjson') && response.body)
+    return readResult(response.body, signal, report);
+  await response.body?.cancel();
+  if (response.status === 429) throw new PhotoEngineError('busy');
+  if (response.ok || [403, 404, 405, 503].includes(response.status))
+    throw new PhotoEngineError('unavailable');
+  if (response.status === 422) throw new PhotoEngineError('missing_reference');
+  throw new Error('El generador no pudo completar la foto.');
 }

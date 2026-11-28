@@ -2,15 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import type { Product } from '../../domain/types';
 import type { AccessorySides } from './mannequinMesh';
 import type { FrontPhoto } from './photoAnalysis';
+import { hostedFittingOrigin, localFittingOrigin } from './photoEndpoint';
+import { PhotoEngineError } from './photoEngine';
 import type { PhotoOutfit, PhotoRenderProgress } from './photoOutfit';
 
 type Portrait = NonNullable<FrontPhoto['portrait']>;
+const errorMessages = {
+  unavailable: 'El generador local de IA no está disponible en este dispositivo.',
+  busy: 'El generador está ocupado. Espera a que termine la otra foto y vuelve a intentar.',
+  missing_reference: 'El generador no tiene una referencia fotográfica para una de estas prendas.',
+  failed: 'No se pudo generar la foto. Puedes intentarlo de nuevo.',
+};
 type Output = {
   portrait: Portrait;
   key: string;
   progress: PhotoRenderProgress;
   result?: PhotoOutfit;
-  error?: boolean;
+  error?: keyof typeof errorMessages;
 };
 
 function useImageUrl(blob?: Blob) {
@@ -34,7 +42,7 @@ export function PhotographicPreview({
   accessorySides?: AccessorySides;
 }) {
   const [output, setOutput] = useState<Output>();
-  const active = useRef<AbortController>(undefined);
+  const active = useRef<{ controller: AbortController; portrait: Portrait; key: string }>(undefined);
   const outfit = JSON.stringify([
     products.map(({ id, cut, image, hex }) => [id, cut, image, hex]),
     accessorySides,
@@ -43,7 +51,10 @@ export function PhotographicPreview({
     setOutput((previous) =>
       previous?.portrait === portrait && previous.key === outfit ? previous : undefined,
     );
-    return () => active.current?.abort();
+    return () => {
+      const job = active.current;
+      if (job?.portrait === portrait && job.key === outfit) job.controller.abort();
+    };
   }, [portrait, outfit]);
   const current = output?.portrait === portrait && output.key === outfit ? output : undefined;
   const working = current && !current.result && !current.error;
@@ -53,9 +64,9 @@ export function PhotographicPreview({
 
   async function generate() {
     if (!products.length) return;
-    active.current?.abort();
+    active.current?.controller.abort();
     const controller = new AbortController();
-    active.current = controller;
+    active.current = { controller, portrait, key: outfit };
     const { signal } = controller;
     const initial: Output = {
       portrait,
@@ -81,8 +92,11 @@ export function PhotographicPreview({
       );
       if (!signal.aborted)
         setOutput({ ...initial, result, progress: { value: 100, message: 'Foto lista' } });
-    } catch {
-      if (!signal.aborted) setOutput({ ...initial, error: true });
+    } catch (error) {
+      if (!signal.aborted)
+        setOutput({ ...initial, error: error instanceof PhotoEngineError ? error.code : 'failed' });
+    } finally {
+      if (active.current?.controller === controller) active.current = undefined;
     }
   }
 
@@ -112,8 +126,9 @@ export function PhotographicPreview({
           <>
             {generated && current?.result && (
               <p className="small" role="status">
-                Foto lista · 100% ·{' '}
-                {current.result.enhanced ? 'Vista con IA local' : 'Montaje orientativo'}
+                {current.result.enhanced
+                  ? 'Foto lista · 100% · Generada con IA'
+                  : 'Vista de accesorios · 100%'}
               </p>
             )}
             {!generated && !current?.error && (
@@ -125,7 +140,21 @@ export function PhotographicPreview({
             )}
             {current?.error && (
               <p role="alert" className="field-error">
-                No se pudo generar la foto. Puedes intentarlo de nuevo.
+                {errorMessages[current.error]}
+              </p>
+            )}
+            {current?.error === 'unavailable' && location.origin === hostedFittingOrigin && (
+              <p className="small">
+                Usa la computadora que tiene el generador y permite el acceso local si el navegador lo
+                solicita.{' '}
+                <a
+                  className="text-link"
+                  href={localFittingOrigin + '/probador-virtual'}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Abrir probador local
+                </a>
               </p>
             )}
             {!!current?.result?.hidden.length && (

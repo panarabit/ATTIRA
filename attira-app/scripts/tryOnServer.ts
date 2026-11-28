@@ -8,9 +8,15 @@ import type { Plugin } from 'vite';
 import { demoProducts } from '../src/data/demo';
 import { isAccessory } from '../src/domain/garments';
 import type { PhotoMarks } from '../src/features/fitting/photoAnalysis';
+import {
+  hostedFittingOrigin,
+  localFittingOrigin,
+  tryOnRoute,
+  tryOnService,
+} from '../src/features/fitting/photoEndpoint';
 
 const engineRoot = resolve('.tryon');
-const route = '/api/try-on';
+const companionHost = new URL(localFittingOrigin).host;
 const maxPayload = 2_000_000;
 const legacyAccessories = new Set(['bag', 'jewelry', 'tie', 'cufflinks']);
 type Progress = { value: number; message: string };
@@ -26,6 +32,13 @@ const weights = [
   'parser/config.json',
   'parser/model.safetensors',
 ];
+
+function engineInstalled(needsWeights = true) {
+  return (
+    existsSync(python) &&
+    (!needsWeights || weights.every((file) => existsSync(resolve(engineRoot, 'weights', file))))
+  );
+}
 
 function json(response: ServerResponse, status: number, data: object) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -63,7 +76,12 @@ export function photographicTryOn(): Plugin {
   function engine() {
     if (child) return child;
     const processHandle = spawn(python, ['-u', resolve('scripts/try-on.py')], {
-      env: { ...process.env, HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1' },
+      env: {
+        ...process.env,
+        PYTHONIOENCODING: 'utf-8',
+        HF_HUB_OFFLINE: '1',
+        HF_HUB_DISABLE_TELEMETRY: '1',
+      },
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -91,18 +109,41 @@ export function photographicTryOn(): Plugin {
   }
 
   async function handler(request: IncomingMessage, response: ServerResponse) {
+    const address = request.socket.remoteAddress;
+    const origin = request.headers.origin;
+    const hosted = origin === hostedFittingOrigin && request.headers.host === companionHost;
+    if (
+      !['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(address ?? '') ||
+      (!hosted &&
+        ((origin && origin !== 'http://' + request.headers.host) ||
+          request.headers['sec-fetch-site'] === 'cross-site'))
+    ) {
+      json(response, 403, { error: 'local_only' });
+      return;
+    }
+    response.setHeader('Vary', 'Origin');
+    if (hosted) {
+      response.setHeader('Access-Control-Allow-Origin', hostedFittingOrigin);
+      if (request.method === 'OPTIONS') {
+        response.writeHead(204, {
+          'Access-Control-Allow-Methods': 'GET, POST',
+          'Access-Control-Allow-Headers': 'Content-Type',
+          'Cache-Control': 'no-store',
+        });
+        response.end();
+        return;
+      }
+    }
+    if (request.method === 'GET') {
+      json(response, 200, { service: tryOnService, available: engineInstalled() });
+      return;
+    }
     if (request.method !== 'POST') {
       json(response, 405, { error: 'method' });
       return;
     }
-    const address = request.socket.remoteAddress;
-    const origin = request.headers.origin;
-    if (
-      !['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(address ?? '') ||
-      (origin && origin !== 'http://' + request.headers.host) ||
-      request.headers['sec-fetch-site'] === 'cross-site'
-    ) {
-      json(response, 403, { error: 'local_only' });
+    if (hosted && request.headers['content-type']?.split(';')[0] !== 'application/json') {
+      json(response, 415, { error: 'content_type' });
       return;
     }
     if (answer) {
@@ -129,10 +170,13 @@ export function photographicTryOn(): Plugin {
       }
       const products = ids.map((id) => demoProducts.find((product) => product.id === id));
       const accessories = products.filter((product) => product && isAccessory(product.cut));
+      if (products.some((product) => !product?.image)) {
+        json(response, 422, { error: 'missing_reference' });
+        return;
+      }
       if (
         typeof photo !== 'string' ||
         !photo.startsWith('/9j/') ||
-        products.some((product) => !product?.image) ||
         (accessories.length &&
           (products.length !== 1 ||
             !legacyAccessories.has(accessories[0]!.cut) ||
@@ -142,11 +186,7 @@ export function photographicTryOn(): Plugin {
         json(response, 400, { error: 'invalid_photo' });
         return;
       }
-      if (
-        !existsSync(python) ||
-        (!accessories.length &&
-          !weights.every((file) => existsSync(resolve(engineRoot, 'weights', file))))
-      ) {
+      if (!engineInstalled(!accessories.length)) {
         json(response, 503, { error: 'engine_unavailable' });
         return;
       }
@@ -154,6 +194,7 @@ export function photographicTryOn(): Plugin {
         json(response, 429, { error: 'busy' });
         return;
       }
+      if (response.destroyed) return;
       const worker = engine();
       const stream = request.headers.accept?.includes('application/x-ndjson');
       if (stream) {
@@ -191,6 +232,7 @@ export function photographicTryOn(): Plugin {
             photo,
             marks,
             items: products.map((product) => ({
+              id: product!.id,
               name: product!.name,
               asset: product!.image,
               cut: product!.cut,
@@ -223,7 +265,7 @@ export function photographicTryOn(): Plugin {
     middlewares: { use: (path: string, middleware: typeof handler) => void };
     httpServer: { once: (event: 'close', callback: () => void) => void } | null;
   }) {
-    server.middlewares.use(route, handler);
+    server.middlewares.use(tryOnRoute, handler);
     server.httpServer?.once('close', () => child?.kill());
   }
 

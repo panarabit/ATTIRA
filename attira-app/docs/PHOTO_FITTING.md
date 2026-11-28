@@ -4,7 +4,7 @@
 
 En **Probar con mi foto**, carga una foto frontal de cuerpo completo, añade las piezas a **Tu selección** y pulsa **Generar foto**. El look admite una parte de arriba con falda o pantalón, un vestido, una pieza entera o un traje. Puedes añadir accesorios a cualquiera de esas combinaciones. Las variantes agotadas también se pueden probar. La disponibilidad sigue rigiendo el carrito. La barra indica el avance de las etapas y llega al 100 % cuando la imagen está lista.
 
-En Netlify, el navegador alinea los recortes del catálogo con los puntos visibles del cuerpo y compone la vista sobre la foto frontal. En localhost, con el generador opcional instalado, FASHN VTON v1.5 puede aplicar las prendas en secuencia y conservar la región del rostro. Los accesorios se colocan en el navegador en ambas modalidades. Los puntos fuera del encuadre pueden impedir que un accesorio aparezca. En el montaje del navegador pueden quedar partes de la ropa original visibles. Algunas piezas antiguas del catálogo usan una silueta equivalente cuando su foto está recortada. [FASHN VTON v1.5](https://huggingface.co/fashn-ai/fashn-vton-1.5)
+FASHN VTON v1.5 genera las prendas sobre la foto frontal y conserva la región del rostro. Para un look con camisa y chaqueta, el modelo recibe una referencia de las dos piezas juntas. El navegador coloca los accesorios en los puntos visibles de la foto. Si el generador está cerrado o la generación falla, el probador conserva la foto original y permite reintentar. Un look de solo accesorios se puede ver sin iniciar el generador. [FASHN VTON v1.5](https://huggingface.co/fashn-ai/fashn-vton-1.5)
 
 BlazePose Lite localiza puntos del cuerpo y segmenta la silueta con TensorFlow.js en WebAssembly sobre la CPU. ATTIRA toma anchos a distintas alturas y reconstruye una figura frontal bidimensional en una postura neutra. Una estatura indicada por el cliente permite convertir proporciones en centímetros. Para pecho, cintura y cadera, la app combina el ancho frontal y la profundidad lateral con una sección elíptica aproximada. Si las dos vistas aportan evidencia insuficiente, el campo queda pendiente y el cliente puede llenarlo con una cinta. [Documentación de BlazePose](https://github.com/tensorflow/tfjs-models/blob/master/pose-detection/src/blazepose_tfjs/README.md)
 
@@ -18,21 +18,23 @@ El cálculo de talla usa las medidas confirmadas y la tabla de la variante con l
 
 El permiso se solicita antes de abrir los archivos. El navegador conserva una copia temporal de la foto frontal en memoria, ya orientada y sin EXIF, GPS ni nombre de archivo. Quitar la foto, retirar el consentimiento, cambiar de perfil o salir elimina la sesión en el navegador. El archivo original permanece en su dispositivo.
 
-En Netlify, la composición se realiza por completo en el navegador. Con el generador opcional, la copia temporal se procesa en memoria en el servicio localhost de la misma computadora y la respuesta lleva `Cache-Control: no-store`. La caché puede conservar los modelos y el código de análisis. El formulario manual conserva su autorización independiente para guardar el perfil.
+La copia temporal se procesa en memoria en el servicio local de la misma computadora y la respuesta lleva `Cache-Control: no-store`. Desde el sitio publicado, el navegador comprueba que el servicio de ATTIRA esté disponible antes de enviarle la foto. Netlify entrega la interfaz. La caché puede conservar los modelos y el código de análisis. El formulario manual conserva su autorización independiente para guardar el perfil.
 
 ## Configuración
 
-Para activar la generación local en Windows, usa Python 3.12 y una GPU NVIDIA compatible con CUDA. Desde `attira-app`, ejecuta `pwsh -File scripts/setup-try-on.ps1` una vez y luego `npm run dev`. La instalación guarda el entorno y el modelo en `.tryon/`. El endpoint fotográfico está disponible en `npm run dev` y `npm run preview` desde localhost. Netlify sirve los recursos del montaje en el navegador.
+Para activar la generación local en Windows, usa Python 3.12 y una GPU NVIDIA compatible con CUDA. Desde `attira-app`, ejecuta `pwsh -File scripts/setup-try-on.ps1` una vez. La instalación guarda el entorno y el modelo en `.tryon/`. Inicia el probador con `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`. También puedes servir la compilación con `npm run preview -- --host 127.0.0.1 --port 5173 --strictPort` después de `npm run build`.
+
+En esa computadora puedes usar [el probador local](http://127.0.0.1:5173/probador-virtual) o [el probador publicado](https://attira-rd.netlify.app/probador-virtual). En el sitio publicado, al pulsar **Generar foto**, permite el acceso al generador local si el navegador lo solicita. El servicio escucha en la interfaz de bucle local y admite solicitudes de la propia página local y del origen publicado de ATTIRA. En otro dispositivo, la generación requiere su propia instalación del generador.
 
 El generador local se usa en esta demostración. Los pesos del segmentador FASHN Human Parser mantienen la licencia de NVIDIA SegFormer. Revisa esas condiciones antes de usar este conjunto de modelos en una tienda comercial. [Licencia y modelo de segmentación](https://huggingface.co/fashn-ai/fashn-human-parser)
 
 Desde `attira-app`, ejecuta `npm ci` y `npm run dev`. El primer arranque o la primera compilación descargan versiones fijas de los modelos de detección y pose a `.photo-model/` y verifican sus SHA-256. Los siguientes arranques reutilizan esos archivos. `npm run build` empaqueta los modelos y WebAssembly para servirlos desde el mismo dominio. El navegador necesita WebAssembly y Canvas 2D. El análisis funciona sin WebGL. [Motor WebAssembly de TensorFlow.js](https://github.com/tensorflow/tfjs/tree/master/tfjs-backend-wasm)
 
-En Netlify y en `scripts/serve-demo.mjs` ya está configurado el permiso CSP de WebAssembly. En otro alojamiento, sirve `.wasm` como `application/wasm`, `.json` como `application/json` y `.bin` como `application/octet-stream`. Permite `'wasm-unsafe-eval'` en `script-src`, `blob:` en `img-src` y limita `connect-src` al mismo origen. El análisis de medidas funciona en el navegador. La generación local no requiere una clave API.
+En Netlify y en `scripts/serve-demo.mjs` ya está configurado el permiso CSP de WebAssembly. En otro alojamiento, sirve `.wasm` como `application/wasm`, `.json` como `application/json` y `.bin` como `application/octet-stream`. Permite `'wasm-unsafe-eval'` en `script-src` y `blob:` en `img-src`. La versión publicada de ATTIRA permite `connect-src` al mismo origen y al puerto local del generador. El análisis de medidas funciona en el navegador. La generación local no requiere una clave API.
 
 ## Pruebas del recorrido
 
-`npm run build` seguido de `npm run test:e2e -- tests/e2e/photo-fitting.spec.ts` ejecuta los recorridos contra la compilación con la CSP de producción. Las pruebas usan una referencia ficticia para verificar el consentimiento, el análisis frontal y lateral, la revisión de medidas, la disponibilidad, la recuperación ante errores y la generación explícita de un conjunto con accesorios. Prueban el montaje en el navegador y simulan el avance del generador local para ejecutarse sin GPU.
+`npm run build` seguido de `npm run test:e2e -- tests/e2e/photo-fitting.spec.ts` ejecuta los recorridos contra la compilación. Las pruebas usan una referencia ficticia para verificar el consentimiento, el análisis frontal y lateral, la revisión de medidas y la disponibilidad. Simulan respuestas correctas y fallidas del generador para comprobar que el resultado solo aparece después de generar las prendas y que los accesorios también se pueden colocar por sí solos.
 
 Si el trabajador se bloquea, el probador vuelve a intentar el análisis en la propia página con la misma foto. Si el intento también se interrumpe, el mensaje indica si falló al iniciar, leer la foto, cargar el modelo o analizar la figura. Las pruebas simulan un trabajador que deja de responder, el uso sin WebGL y una descarga del modelo que no termina. También procesan una foto de 48 megapíxeles de más de 15 MB y una copia HEIC de la referencia ficticia.
 
@@ -51,7 +53,7 @@ Photorealistic single diptych of two full-length measurement reference photos of
 
 ## Imágenes de las nuevas piezas
 
-Se generaron dos hojas de fotografías ficticias con ImageGen en modo de generación con fondo transparente. Los recortes en WebP se guardan en `public/images/catalog` y se reutilizan en el montaje fotográfico.
+Se generaron dos hojas de fotografías ficticias con ImageGen en modo de generación con fondo transparente. Los recortes en WebP se guardan en `public/images/catalog` y se reutilizan como referencias de prendas y para colocar los accesorios.
 
 <details>
 <summary>Instrucción para prendas</summary>

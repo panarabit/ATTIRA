@@ -73,7 +73,7 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
     requests.some((request) => /photoWorker|pose-detector|pose-landmark|\.wasm/.test(request.url)),
   ).toBe(false);
   const photos = await testPhotos(page);
-  const renders: { photo: string; productId: string; productIds: string[] }[] = [];
+  const renders: { photo: string; productIds: string[] }[] = [];
   let releaseFirst = () => {};
   const firstRender = new Promise<void>((resolve) => {
     releaseFirst = resolve;
@@ -84,7 +84,7 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
     if (renders.length === 1) await firstRender;
     await route.fulfill({
       contentType: 'image/jpeg',
-      body: render.productId === 'midi-azul' ? photos.side.buffer : photos.front.buffer,
+      body: render.productIds[0] === 'midi-azul' ? photos.side.buffer : photos.front.buffer,
     });
   });
   await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
@@ -158,7 +158,6 @@ test('foto frontal y lateral, corrección de talla, variantes, inventario y reti
   const blueSmall = await avatar.getAttribute('src');
   await variant.selectOption('midi-azul-l');
   await expect(avatar).toHaveAttribute('src', blueSmall!);
-  expect(renders.map(({ productId }) => productId)).toEqual(['vestido-iris', 'midi-azul']);
   expect(renders.map(({ productIds }) => productIds)).toEqual([['vestido-iris'], ['midi-azul']]);
   expect(renders[0]?.photo).toBe(renders[1]?.photo);
 
@@ -238,16 +237,33 @@ test('ajusta una foto de teléfono de 48 MP y más de 15 MB y abre HEIC', async 
   await expect(page.locator('.photo-fitting [role=alert]')).toHaveCount(0);
 });
 
-test('compone blusa, falda, aretes y collar en la misma foto sin servidor de IA', async ({ page }) => {
+test('muestra los fallos del generador y permite volver a generar conjuntos con accesorios', async ({
+  page,
+}) => {
+  test.setTimeout(75_000);
   await openFitting(page, '/probador-virtual');
   const photos = await testPhotos(page);
-  await page.route('**/api/try-on', (route) => route.fulfill({ status: 404 }));
+  const outfits: string[][] = [];
+  await page.route('**/api/try-on', async (route) => {
+    outfits.push(route.request().postDataJSON().productIds);
+    if (outfits.length === 1) {
+      await route.fulfill({ status: 503 });
+    } else if (outfits.length === 2) {
+      await route.fulfill({
+        contentType: 'application/x-ndjson',
+        body: JSON.stringify({ kind: 'error', error: 'generation_failed' }) + '\n',
+      });
+    } else {
+      await route.fulfill({ contentType: 'image/jpeg', body: photos.side.buffer });
+    }
+  });
   await page.getByRole('button', { name: 'Probar con mi foto' }).click();
   await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
   await page.getByLabel('Foto frontal', { exact: true }).setInputFiles(photos.front);
   const picture = page.locator('.try-on-photo');
   await expect(picture).toHaveAccessibleName('Tu foto original', { timeout: 30_000 });
-  const generate = page.getByRole('button', { name: 'Generar foto', exact: true });
+  const controls = page.locator('.photo-render-controls');
+  const generate = controls.getByRole('button', { name: /^(Generar foto|Volver a intentar)$/ });
   await expect(generate).toBeDisabled();
   const layers = new Set<string>();
   page.on('response', (response) => {
@@ -256,9 +272,16 @@ test('compone blusa, falda, aretes y collar en la misma foto sin servidor de IA'
   });
   const original = await picture.getAttribute('src');
 
-  // Primero generamos solo blusa y falda para comparar contra el resultado con accesorios
   await page.getByLabel('Parte de arriba', { exact: true }).selectOption('blusa-almendra');
   await page.getByLabel('Parte de abajo', { exact: true }).selectOption('falda-terracota');
+  await generate.click();
+  await expect(controls.getByRole('alert')).toContainText('generador local de IA no está disponible');
+  await expect(picture).toHaveAttribute('src', original!);
+  await expect(controls.getByRole('status')).toHaveCount(0);
+  await generate.click();
+  await expect(controls.getByRole('alert')).toContainText('No se pudo generar la foto');
+  await expect(picture).toHaveAttribute('src', original!);
+  await expect(controls.getByRole('status')).toHaveCount(0);
   await generate.click();
   await expect(picture).toHaveAccessibleName('Tu foto con Blusa Almendra, Falda Terracota', {
     timeout: 15_000,
@@ -274,14 +297,35 @@ test('compone blusa, falda, aretes y collar en la misma foto sin servidor de IA'
     { timeout: 15_000 },
   );
   await expect(picture).not.toHaveAttribute('src', original!);
-  await expect(page.getByText('Foto lista · 100% · Montaje orientativo')).toBeVisible();
+  await expect(controls.getByRole('status')).toHaveText('Foto lista · 100% · Generada con IA');
   await expect(page.getByText(/El resultado incluye piezas ilustradas|Sin punto visible/)).toHaveCount(
     0,
   );
   const withAccessoriesShot = (await picture.screenshot()).toString('base64');
   expect(withAccessoriesShot).not.toBe(withoutAccessoriesShot);
-  for (const product of ['blusa-almendra', 'falda-terracota', 'aretes-aro', 'collar-perla'])
+  for (const product of ['aretes-aro', 'collar-perla'])
     expect(layers.has('/images/catalog/' + product + '.webp')).toBe(true);
+  expect(outfits).toEqual(Array.from({ length: 4 }, () => ['blusa-almendra', 'falda-terracota']));
+
+  await page.getByRole('button', { name: 'Quitar Blusa Almendra' }).click();
+  await page.getByRole('button', { name: 'Quitar Falda Terracota' }).click();
+  await generate.click();
+  await expect(controls.getByRole('status')).toHaveText('Vista de accesorios · 100%', {
+    timeout: 15_000,
+  });
+  expect(outfits).toHaveLength(4);
+
+  await page.goto(
+    '/probador-virtual?look=sastre-marfil~sastre-marfil-s~rent,blusa-almendra~blusa-almendra-s~rent',
+  );
+  await page.getByRole('button', { name: 'Probar con mi foto' }).click();
+  await page.getByRole('checkbox', { name: /Autorizo el análisis/ }).check();
+  await page.getByLabel('Foto frontal', { exact: true }).setInputFiles(photos.front);
+  await expect(picture).toHaveAccessibleName('Tu foto original', { timeout: 30_000 });
+  await generate.click();
+  await expect(controls.getByRole('status')).toHaveText('Foto lista · 100% · Generada con IA');
+  expect(outfits).toHaveLength(5);
+  expect(outfits.at(-1)).toEqual(['sastre-marfil', 'blusa-almendra']);
 });
 
 test('reanuda la misma foto cuando el trabajador de análisis queda sin responder', async ({ page }) => {

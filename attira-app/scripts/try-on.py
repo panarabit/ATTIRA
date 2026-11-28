@@ -10,7 +10,7 @@ import sys
 import traceback
 from unittest.mock import patch
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 Image.MAX_IMAGE_PIXELS = 2_000_000
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,6 +122,35 @@ def load_garment(asset):
         return source.convert("RGB"), "model"
 
 
+def load_layered_top(shirt, jacket):
+    def cutout(item, part):
+        asset = item["asset"]
+        if not asset.startswith("/images/catalog/"):
+            asset = f"/images/fitting/{item['id']}-{part}.webp"
+        with Image.open(ROOT / "public" / asset.lstrip("/")) as image:
+            return image.convert("RGBA")
+
+    outer = cutout(jacket, "outer")
+    inner = cutout(shirt, "upper")
+    width, height = outer.size
+    inner_width = round(width * 0.73)
+    inner_height = round(inner.height * inner_width / inner.width)
+    inner = inner.resize((inner_width, inner_height), Image.Resampling.LANCZOS)
+    shirt_layer = Image.new("RGBA", outer.size)
+    shirt_layer.paste(inner, ((width - inner_width) // 2, -round(0.025 * height)))
+
+    # Condition the model on both garments at once. Keep the shirt between the jacket lapels.
+    opening = Image.new("L", outer.size)
+    outline = [(0.34, 0), (0.66, 0), (0.59, 0.30), (0.51, 0.54), (0.42, 0.30)]
+    ImageDraw.Draw(opening).polygon([(x * width, y * height) for x, y in outline], fill=255)
+    opening = opening.filter(ImageFilter.GaussianBlur(max(1, width * 0.006)))
+    shirt_layer.putalpha(ImageChops.multiply(shirt_layer.getchannel("A"), opening))
+    reference = Image.new("RGB", outer.size, "#eeeeee")
+    reference.paste(outer, (0, 0), outer)
+    reference.paste(shirt_layer, (0, 0), shirt_layer)
+    return reference, "flat-lay"
+
+
 def keep_companion(original, dressed, waist, category):
     fitted = dressed.resize(original.size, Image.Resampling.LANCZOS)
     height = original.height
@@ -146,14 +175,26 @@ def render(job, report):
         report(4, "Preparando el generador local…")
         generator = model()
         steps = min(50, max(12, int(os.getenv("ATTIRA_TRYON_STEPS", "22"))))
-        tasks = [(item, category) for item in items for category in CATEGORIES[item["cut"]]]
+        shirt = next((item for item in items if item["cut"] == "shirt"), None)
+        jacket = next((item for item in items if item["cut"] in ("blazer", "suit")), None)
+        tasks = [
+            (item, category)
+            for item in items
+            if item is not shirt or jacket is None
+            for category in CATEGORIES[item["cut"]]
+        ]
         tasks.sort(key=lambda task: task[1] != "bottoms")
         waist = job["marks"].get("frame", {}).get("waist", {}).get("y", 0.49)
         mixed = len({category for _, category in tasks}) > 1
         output = person
         for index, (item, category) in enumerate(tasks):
-            garment, photo_type = load_garment(item["asset"])
-            label = f"Generando {item.get('name') or 'prenda'}"
+            name = item.get("name") or "prenda"
+            if item is jacket and shirt is not None and category == "tops":
+                garment, photo_type = load_layered_top(shirt, jacket)
+                name += f" con {shirt['name']}"
+            else:
+                garment, photo_type = load_garment(item["asset"])
+            label = f"Generando {name}"
             report(round(7 + index * 87 / len(tasks)), label + "…")
             generator.progress = lambda step, total: report(
                 round(7 + 87 * (index + step / max(1, total)) / len(tasks)),
