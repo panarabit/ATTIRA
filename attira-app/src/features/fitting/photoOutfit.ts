@@ -2,7 +2,7 @@ import { isAccessory, photoLayers } from '../../domain/garments';
 import type { Product } from '../../domain/types';
 import type { AccessorySides } from './mannequinMesh';
 import type { FrontPhoto, PhotoMarks, Point } from './photoAnalysis';
-import { generateLocalClothes } from './photoEngine';
+import { generateClothes } from './photoEngine';
 
 type Portrait = NonNullable<FrontPhoto['portrait']>;
 export type PhotoRenderProgress = { value: number; message: string };
@@ -125,6 +125,7 @@ export async function renderPhotoOutfit(
   signal: AbortSignal,
   report: (progress: PhotoRenderProgress) => void,
   sides?: AccessorySides,
+  allowUpload = false,
 ): Promise<PhotoOutfit> {
   if (!products.length) throw new Error('Elige al menos una pieza.');
   const clothes = products.filter(({ cut }) => !isAccessory(cut));
@@ -145,7 +146,7 @@ export async function renderPhotoOutfit(
     report({ value: 12, message: 'Foto preparada' });
     await paint();
     if (clothes.length) {
-      const result = await generateLocalClothes(portrait, clothes, signal, report);
+      const result = await generateClothes(portrait, clothes, signal, report, allowUpload);
       signal.throwIfAborted();
       const image = await createImageBitmap(result);
       try {

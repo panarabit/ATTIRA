@@ -5,7 +5,7 @@ Para probar la demostración, usa datos ficticios. Persiste medidas, looks, pref
 ## Consentimiento y control
 
 - El avatar puede cambiar en pantalla sin guardar medidas.
-- El probador con foto requiere consentimiento específico. Lee los archivos en memoria, aplica la orientación y elimina los metadatos. Conserva la foto frontal reducida en la sesión para generar las pruebas de ropa en esta computadora. La foto, las vistas y las medidas revisadas se eliminan de la sesión al quitar la foto, cambiar de perfil o salir. [Tratamiento de las fotos](PHOTO_FITTING.md#privacidad)
+- El probador con foto requiere consentimiento específico. Lee los archivos en memoria, aplica la orientación y elimina los metadatos. El sitio publicado pide permiso adicional para que Netlify y Google Gemini procesen la copia frontal reducida al generar una prueba. La foto, las vistas y las medidas revisadas se eliminan de la sesión al quitar la foto, cambiar de perfil o salir. [Tratamiento de las fotos](PHOTO_FITTING.md#privacidad)
 - El perfil requiere aceptar guardar antes de persistir. El usuario puede modificar o borrar medidas.
 - La copia de una cita o un ajuste requiere activar su opción de compartir. El personal con rol autorizado ve la copia correspondiente. Borrar medidas quita también las copias guardadas.
 - Exportar incluye los registros propios. Al borrar el perfil se retiran los datos de cliente y se desvinculan las operaciones conservadas para el historial. Restablecer la demo borra los cambios del navegador.

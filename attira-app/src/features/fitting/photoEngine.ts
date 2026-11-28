@@ -1,6 +1,6 @@
 import type { Product } from '../../domain/types';
 import type { FrontPhoto } from './photoAnalysis';
-import { hostedFittingOrigin, localFittingOrigin, tryOnRoute, tryOnService } from './photoEndpoint';
+import { tryOnRoute, usesHostedTryOn, usesLocalTryOn } from './photoEndpoint';
 import type { PhotoRenderProgress } from './photoOutfit';
 
 type LocalEvent =
@@ -9,7 +9,10 @@ type LocalEvent =
   | { kind: 'error' };
 
 export class PhotoEngineError extends Error {
-  constructor(public readonly code: 'unavailable' | 'busy' | 'missing_reference') {
+  constructor(
+    public readonly code:
+      'unavailable' | 'busy' | 'missing_reference' | 'consent_required' | 'quota' | 'timeout',
+  ) {
     super(code);
   }
 }
@@ -70,52 +73,37 @@ async function readResult(
   }
 }
 
-async function checkLocalService(endpoint: string, options: RequestInit) {
-  const response = await fetch(endpoint, options);
-  if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
-    await response.body?.cancel();
-    throw new PhotoEngineError('unavailable');
-  }
-  const status = (await response.json()) as { service?: string; available?: boolean };
-  if (status?.service !== tryOnService || status.available !== true)
-    throw new PhotoEngineError('unavailable');
-}
-
-export async function generateLocalClothes(
+export async function generateClothes(
   portrait: NonNullable<FrontPhoto['portrait']>,
   clothes: Product[],
   signal: AbortSignal,
   report: (progress: PhotoRenderProgress) => void,
+  allowUpload: boolean,
 ) {
   if (clothes.some((product) => !product.image)) throw new PhotoEngineError('missing_reference');
-  const hosted = location.origin === hostedFittingOrigin;
-  const local =
-    location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  if (!hosted && !local) throw new PhotoEngineError('unavailable');
-  const endpoint = hosted ? localFittingOrigin + tryOnRoute : tryOnRoute;
-  const options: RequestInit & { targetAddressSpace?: 'loopback' } = {
-    signal,
-    credentials: 'omit',
-    cache: 'no-store',
-    redirect: 'error',
-  };
-  if (hosted) options.targetAddressSpace = 'loopback';
-  report({ value: 14, message: 'Conectando con el generador local…' });
+  const hosted = usesHostedTryOn(location);
+  if (!hosted && !usesLocalTryOn(location)) throw new PhotoEngineError('unavailable');
+  if (hosted && !allowUpload) throw new PhotoEngineError('consent_required');
+  report({ value: 14, message: hosted ? 'Preparando el envío…' : 'Conectando con el generador local…' });
   let response: Response;
   try {
-    // Identify the companion before sending the photo to a port used by local apps.
-    if (hosted) await checkLocalService(endpoint, options);
     const photo = await base64(portrait.image);
     signal.throwIfAborted();
-    response = await fetch(endpoint, {
-      ...options,
+    const productIds = clothes.map(({ id }) => id);
+    if (hosted) report({ value: 24, message: 'Generando tu look con IA…' });
+    response = await fetch(tryOnRoute, {
+      signal,
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-      body: JSON.stringify({
-        photo,
-        productIds: clothes.map(({ id }) => id),
-        marks: portrait.marks,
-      }),
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: hosted ? 'image/*' : 'application/x-ndjson',
+      },
+      body: JSON.stringify(
+        hosted ? { photo, productIds, consent: true } : { photo, productIds, marks: portrait.marks },
+      ),
     });
   } catch {
     signal.throwIfAborted();
@@ -125,8 +113,13 @@ export async function generateLocalClothes(
   if (response.ok && type.startsWith('image/')) return response.blob();
   if (response.ok && type.includes('application/x-ndjson') && response.body)
     return readResult(response.body, signal, report);
+  if (response.status === 429 && type.includes('application/json')) {
+    const data = (await response.json().catch(() => undefined)) as { error?: string } | undefined;
+    throw new PhotoEngineError(data?.error === 'quota' ? 'quota' : 'busy');
+  }
   await response.body?.cancel();
   if (response.status === 429) throw new PhotoEngineError('busy');
+  if (response.status === 504) throw new PhotoEngineError('timeout');
   if (response.ok || [403, 404, 405, 503].includes(response.status))
     throw new PhotoEngineError('unavailable');
   if (response.status === 422) throw new PhotoEngineError('missing_reference');

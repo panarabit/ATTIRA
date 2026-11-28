@@ -3,3 +3,10 @@
   publish = "dist"
 [build.environment]
   NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[functions.try-on]
+  included_files = ["public/images/model-*.jpg", "public/images/catalog/*.webp"]

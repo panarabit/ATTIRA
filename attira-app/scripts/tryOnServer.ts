@@ -8,15 +8,9 @@ import type { Plugin } from 'vite';
 import { demoProducts } from '../src/data/demo';
 import { isAccessory } from '../src/domain/garments';
 import type { PhotoMarks } from '../src/features/fitting/photoAnalysis';
-import {
-  hostedFittingOrigin,
-  localFittingOrigin,
-  tryOnRoute,
-  tryOnService,
-} from '../src/features/fitting/photoEndpoint';
+import { tryOnRoute, tryOnService } from '../src/features/fitting/photoEndpoint';
 
 const engineRoot = resolve('.tryon');
-const companionHost = new URL(localFittingOrigin).host;
 const maxPayload = 2_000_000;
 const legacyAccessories = new Set(['bag', 'jewelry', 'tie', 'cufflinks']);
 type Progress = { value: number; message: string };
@@ -111,28 +105,13 @@ export function photographicTryOn(): Plugin {
   async function handler(request: IncomingMessage, response: ServerResponse) {
     const address = request.socket.remoteAddress;
     const origin = request.headers.origin;
-    const hosted = origin === hostedFittingOrigin && request.headers.host === companionHost;
     if (
       !['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(address ?? '') ||
-      (!hosted &&
-        ((origin && origin !== 'http://' + request.headers.host) ||
-          request.headers['sec-fetch-site'] === 'cross-site'))
+      (origin && origin !== 'http://' + request.headers.host) ||
+      request.headers['sec-fetch-site'] === 'cross-site'
     ) {
       json(response, 403, { error: 'local_only' });
       return;
-    }
-    response.setHeader('Vary', 'Origin');
-    if (hosted) {
-      response.setHeader('Access-Control-Allow-Origin', hostedFittingOrigin);
-      if (request.method === 'OPTIONS') {
-        response.writeHead(204, {
-          'Access-Control-Allow-Methods': 'GET, POST',
-          'Access-Control-Allow-Headers': 'Content-Type',
-          'Cache-Control': 'no-store',
-        });
-        response.end();
-        return;
-      }
     }
     if (request.method === 'GET') {
       json(response, 200, { service: tryOnService, available: engineInstalled() });
@@ -140,10 +119,6 @@ export function photographicTryOn(): Plugin {
     }
     if (request.method !== 'POST') {
       json(response, 405, { error: 'method' });
-      return;
-    }
-    if (hosted && request.headers['content-type']?.split(';')[0] !== 'application/json') {
-      json(response, 415, { error: 'content_type' });
       return;
     }
     if (answer) {

@@ -21,6 +21,7 @@
   },
   "include": [
     "src",
+    "netlify/functions",
     "tests",
     "vite.config.ts",
     "playwright.config.ts",

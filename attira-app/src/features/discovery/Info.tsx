@@ -100,8 +100,9 @@ export default function Info() {
           </p>
           <p>
             El probador quita los metadatos y conserva una copia temporal de la foto frontal en la
-            sesión. ATTIRA genera las pruebas de ropa en esta computadora. La foto, las vistas y las
-            medidas de la sesión se eliminan al quitar la foto o salir del probador.
+            sesión. Para generar una prueba en el sitio publicado, puedes autorizar el envío de la copia
+            frontal reducida a Netlify y Google Gemini. Las medidas se analizan en el navegador. La foto,
+            las vistas y las medidas de la sesión se eliminan al quitar la foto o salir del probador.
           </p>
           <p>
             Los demás registros se guardan en este navegador. El modo demostración funciona sin

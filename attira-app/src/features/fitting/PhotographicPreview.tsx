@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
+import { isAccessory } from '../../domain/garments';
 import type { Product } from '../../domain/types';
 import type { AccessorySides } from './mannequinMesh';
 import type { FrontPhoto } from './photoAnalysis';
-import { hostedFittingOrigin, localFittingOrigin } from './photoEndpoint';
+import { usesHostedTryOn } from './photoEndpoint';
 import { PhotoEngineError } from './photoEngine';
 import type { PhotoOutfit, PhotoRenderProgress } from './photoOutfit';
 
 type Portrait = NonNullable<FrontPhoto['portrait']>;
 const errorMessages = {
-  unavailable: 'El generador local de IA no está disponible en este dispositivo.',
-  busy: 'El generador está ocupado. Espera a que termine la otra foto y vuelve a intentar.',
+  unavailable: 'El generador de IA no está disponible en este momento.',
+  busy: 'El generador está ocupado. Espera un momento y vuelve a intentar.',
   missing_reference: 'El generador no tiene una referencia fotográfica para una de estas prendas.',
+  consent_required: 'Autoriza el envío de la foto para generar la prueba en línea.',
+  quota: 'El probador alcanzó su cupo de generación. Vuelve a intentarlo más adelante.',
+  timeout: 'La generación tardó demasiado. Puedes intentarlo de nuevo.',
   failed: 'No se pudo generar la foto. Puedes intentarlo de nuevo.',
 };
 type Output = {
@@ -42,12 +46,14 @@ export function PhotographicPreview({
   accessorySides?: AccessorySides;
 }) {
   const [output, setOutput] = useState<Output>();
+  const [authorizedPhoto, setAuthorizedPhoto] = useState<Portrait>();
   const active = useRef<{ controller: AbortController; portrait: Portrait; key: string }>(undefined);
   const outfit = JSON.stringify([
     products.map(({ id, cut, image, hex }) => [id, cut, image, hex]),
     accessorySides,
   ]);
   useEffect(() => {
+    setAuthorizedPhoto((previous) => (previous === portrait ? previous : undefined));
     setOutput((previous) =>
       previous?.portrait === portrait && previous.key === outfit ? previous : undefined,
     );
@@ -61,9 +67,13 @@ export function PhotographicPreview({
   const original = useImageUrl(portrait.image);
   const generated = useImageUrl(current?.result?.image);
   const names = products.map(({ name }) => name).join(', ');
+  const hosted = usesHostedTryOn(location);
+  const needsConsent = hosted && products.some(({ cut }) => !isAccessory(cut));
+  const allowUpload = authorizedPhoto === portrait;
+  const canGenerate = products.length > 0 && (!needsConsent || allowUpload);
 
   async function generate() {
-    if (!products.length) return;
+    if (!canGenerate) return;
     active.current?.controller.abort();
     const controller = new AbortController();
     active.current = { controller, portrait, key: outfit };
@@ -89,6 +99,7 @@ export function PhotographicPreview({
           }));
         },
         accessorySides,
+        allowUpload,
       );
       if (!signal.aborted)
         setOutput({ ...initial, result, progress: { value: 100, message: 'Foto lista' } });
@@ -110,6 +121,25 @@ export function PhotographicPreview({
         />
       )}
       <div className="photo-render-controls">
+        {needsConsent && (
+          <label className="checkbox small">
+            <input
+              type="checkbox"
+              checked={allowUpload}
+              onChange={(event) => {
+                const checked = event.currentTarget.checked;
+                setAuthorizedPhoto(checked ? portrait : undefined);
+                if (!checked) {
+                  active.current?.controller.abort();
+                  setOutput(undefined);
+                }
+              }}
+            />
+            <span>
+              Autorizo el envío de mi foto frontal a Netlify y Google Gemini para generar esta prueba.
+            </span>
+          </label>
+        )}
         {working ? (
           <div className="photo-render-progress">
             <div>
@@ -140,21 +170,9 @@ export function PhotographicPreview({
             )}
             {current?.error && (
               <p role="alert" className="field-error">
-                {errorMessages[current.error]}
-              </p>
-            )}
-            {current?.error === 'unavailable' && location.origin === hostedFittingOrigin && (
-              <p className="small">
-                Usa la computadora que tiene el generador y permite el acceso local si el navegador lo
-                solicita.{' '}
-                <a
-                  className="text-link"
-                  href={localFittingOrigin + '/probador-virtual'}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Abrir probador local
-                </a>
+                {current.error === 'unavailable' && !hosted
+                  ? 'El generador local de IA no está disponible en este dispositivo.'
+                  : errorMessages[current.error]}
               </p>
             )}
             {!!current?.result?.hidden.length && (
@@ -165,12 +183,7 @@ export function PhotographicPreview({
             {current?.result?.illustrated && (
               <p className="small">El resultado incluye piezas ilustradas.</p>
             )}
-            <button
-              className="button primary"
-              type="button"
-              disabled={!products.length}
-              onClick={generate}
-            >
+            <button className="button primary" type="button" disabled={!canGenerate} onClick={generate}>
               {current?.error ? 'Volver a intentar' : generated ? 'Volver a generar' : 'Generar foto'}
             </button>
           </>

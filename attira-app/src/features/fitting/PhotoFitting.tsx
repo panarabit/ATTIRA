@@ -281,8 +281,8 @@ export function PhotoFitting({
           }}
         />
         <span>
-          Autorizo el análisis de mis fotos en este dispositivo y la generación local de las pruebas de
-          ropa. Las fotos se borran de la sesión al quitarlas o salir del probador.
+          Autorizo el análisis de mis fotos en este dispositivo. Las fotos se borran de la sesión al
+          quitarlas o salir del probador.
         </span>
       </label>
       <PhotoPicker
